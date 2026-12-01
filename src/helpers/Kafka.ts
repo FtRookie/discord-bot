@@ -78,10 +78,16 @@ export function KafkaSubscribe(topics: string[], onMessage: (envelope: KafkaEnve
 					.catch((err) => console.error(`[kafka] read-back of ${topic} failed:`, err));
 			}
 		});
+		// a throw out of a WebSocket listener exits the whole process under Bun, not just this handler
 		ws.addEventListener("message", (event) => {
-			const message = JSON.parse(String(event.data)) as KafkaEnvelope | { denied?: string[] };
-			if ("eventId" in message) onMessage(message);
-			else if (message.denied?.length) console.error(`[kafka] not allowed to read: ${message.denied.join(", ")}`);
+			try {
+				const message = JSON.parse(String(event.data)) as KafkaEnvelope | { denied?: string[] };
+				if ("eventId" in message) onMessage(message);
+				else if (message.denied?.length)
+					console.error(`[kafka] not allowed to read: ${message.denied.join(", ")}`);
+			} catch (err) {
+				console.error("[kafka] dropped a message it could not handle:", err);
+			}
 		});
 		ws.addEventListener("close", () => {
 			droppedAt ??= Date.now();

@@ -38,15 +38,24 @@ const client = new Client({
 
 client.once(Events.ClientReady, async (c) => {
 	console.log(`Logged in as ${c.user.tag}`);
-	StartWatchers(client);
-	StartGameChannel();
-	StartKafkaAcks();
-	StartReminders(client);
-	StartBuildNotifications(client);
-	StartHoneypot(client);
-	StartVoiceRooms(client);
-	StartLog(client);
-	SeedBuiltinRules();
+	// each on its own, so one that throws (a missing env var, a port in use) does not leave the rest unstarted
+	const start = (name: string, fn: () => void) => {
+		try {
+			fn();
+		} catch (err) {
+			console.error(`[startup] ${name} failed to start:`, err);
+			void LogEvent("Startup failed", LogColor.Failed, [`**${name}** did not start; check the bot logs.`]);
+		}
+	};
+	start("log", () => StartLog(client)); // first: LogEvent posts nothing until it has run
+	start("watchers", () => StartWatchers(client));
+	start("game channel", StartGameChannel);
+	start("Kafka acks", StartKafkaAcks);
+	start("reminders", () => StartReminders(client));
+	start("build notifications", () => StartBuildNotifications(client));
+	start("honeypot", () => StartHoneypot(client));
+	start("voice rooms", () => StartVoiceRooms(client));
+	start("phrase rules", SeedBuiltinRules);
 
 	// old implementations registered per-guild; everything is global now
 	await Promise.all(c.guilds.cache.map((g) => (g.id === Config.discord.guildId ? g.commands.set([]) : leave(g))));
@@ -198,6 +207,8 @@ client.on(Events.MessageCreate, async (message) => {
 
 // otherwise one stray rejection takes the whole bot down
 process.on("unhandledRejection", (reason) => console.error("Unhandled promise rejection:", reason));
+// an "error" event with no listener is thrown by the emitter
+client.on(Events.Error, (err) => console.error("[discord] client error:", err));
 
 // clean gateway logout on systemctl restart/stop, rather than an abrupt disconnect
 for (const signal of ["SIGTERM", "SIGINT"] as const) {

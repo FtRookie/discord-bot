@@ -101,4 +101,12 @@ describe("acknowledgements read from Kafka", () => {
 	test("an envelope without a server is not an acknowledgement", () => {
 		expect(AckFromKafka({ eventId: "e", topic: "game.command_execution", at: 0, data: {} })).toBeUndefined();
 	});
+
+	test("an acknowledgement without a command id or roster is dropped", () => {
+		const server = { jobId: "a", placeVersion: 1 };
+		const envelope = (data: unknown) => ({ eventId: "e", topic: "game.command_execution", at: 0, server, data });
+		expect(AckFromKafka(envelope({ outcome: "Success", roster: [] }))).toBeUndefined();
+		expect(AckFromKafka(envelope({ commandId: "cmd", outcome: "Success" }))).toBeUndefined();
+		expect(AckFromKafka(envelope(null))).toBeUndefined();
+	});
 });

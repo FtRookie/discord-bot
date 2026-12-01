@@ -191,7 +191,10 @@ export function AckFromKafka(envelope: KafkaEnvelope): { commandId: string; ack:
 	const jobId = envelope.server?.jobId;
 	if (!jobId) return undefined;
 
-	const { commandId, ...ack } = envelope.data as Omit<CommandAck, "jobId"> & { commandId: string };
+	// KnownServers iterates the roster later, away from here, so a malformed ack has to stop at the door
+	const data = envelope.data as (Omit<CommandAck, "jobId"> & { commandId: string }) | null;
+	if (typeof data?.commandId !== "string" || !Array.isArray(data.roster)) return undefined;
+	const { commandId, ...ack } = data;
 	return { commandId, ack: { ...ack, jobId } };
 }
 
