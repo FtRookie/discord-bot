@@ -3,7 +3,7 @@ import { Config } from "../Config.ts";
 import type { AckListener, CommandAck } from "./AckServer.ts";
 import { CloseCommand, CollectAcks, OpenCommand } from "./AckServer.ts";
 import { KafkaEnabled, type KafkaEnvelope, KafkaPublish } from "./Kafka.ts";
-import { PublishMessage } from "./Roblox.ts";
+import { PublishMessage, UserError } from "./Roblox.ts";
 
 export const COMMAND_TOPIC = "COMMAND";
 
@@ -60,11 +60,27 @@ export function ToKafkaCommand(command: CommandEnvelope): KafkaEnvelope {
 }
 
 /**
+ * Only both paths failing throws, and then as a UserError saying the command still runs: it is already in the
+ * catch-up log, so a moderator who read a bare failure and ran it again would have it run twice.
+ */
+export async function PublishCommand(command: CommandEnvelope): Promise<void> {
+	try {
+		await publishEitherPath(command);
+	} catch (err) {
+		console.error(`[game] command ${command.id} not published by any path:`, err);
+		const why = err instanceof UserError ? err.message : "Couldn't reach the game servers.";
+		throw new UserError(
+			`${why}\nIt is still queued: servers pick it up within ${Config.catchUpSeconds} seconds, so don't run it again.`,
+		);
+	}
+}
+
+/**
  * Kafka is where servers poll for commands; the MessagingService push is the fallback for a server that cannot
  * reach it. Published means at least one path took it, so only both failing throws — with the push's error,
  * which is the one worded for a Discord reply.
  */
-export async function PublishCommand(command: CommandEnvelope): Promise<void> {
+async function publishEitherPath(command: CommandEnvelope): Promise<void> {
 	if (!KafkaEnabled()) return PublishMessage(COMMAND_TOPIC, command);
 
 	const [push, kafka] = await Promise.allSettled([

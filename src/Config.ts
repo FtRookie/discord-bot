@@ -44,6 +44,7 @@ export const Config = {
 	probe: {
 		windowMs: 3000, // push is ~1s and acks return over HTTP, so a few seconds covers a healthy server
 	},
+	catchUpSeconds: 30, // the game's BOT_POLL_INTERVAL: how often every server reads GET /commands
 	github: {
 		owner: "FtRookie",
 		repo: "overengineered",
