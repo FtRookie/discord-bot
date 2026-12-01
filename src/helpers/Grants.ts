@@ -27,6 +27,22 @@ export async function GetBlockGrants(userId: number): Promise<BlockLimits> {
 	return (await BackendRequest<LimitsResponse>("GET", `/player/${userId}/blocks`)).blocks;
 }
 
+type StorageResponse = { readonly playerID: string; readonly storage: number };
+
+/** Characters a player may save on top of the game's storage cap; 0 revokes. Held pending like a block grant. */
+export async function GrantStorage(userId: number, storage: number): Promise<number> {
+	const path = `/player/${userId}/storage`;
+	const result =
+		storage === 0
+			? await BackendRequest<StorageResponse>("DELETE", path)
+			: await BackendRequest<StorageResponse>("PUT", path, { storage });
+	return result.storage;
+}
+
+export async function GetStorageGrant(userId: number): Promise<number> {
+	return (await BackendRequest<StorageResponse>("GET", `/player/${userId}/storage`)).storage;
+}
+
 /**
  * Broadcast so whichever server holds the player pulls the change now rather than on their next join. Nothing
  * waits for acks: a failed push stays in the command log, and the game's catch-up poll delivers it late.

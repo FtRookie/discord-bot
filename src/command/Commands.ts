@@ -8,6 +8,7 @@ import { LogCommand } from "./commands/moderation/LogCommand.ts";
 import { Lua } from "./commands/moderation/Lua.ts";
 import { Players } from "./commands/moderation/Players.ts";
 import { Servers } from "./commands/moderation/Servers.ts";
+import { Storage } from "./commands/moderation/Storage.ts";
 import { Unban } from "./commands/moderation/Unban.ts";
 import { PhraseResponse } from "./commands/PhraseResponse.ts";
 import { Reaction } from "./commands/Reaction.ts";
@@ -33,6 +34,7 @@ export const Commands = [
 	Servers,
 	Players,
 	Blocks,
+	Storage,
 	Lua,
 	LogCommand,
 ] satisfies Command[];
