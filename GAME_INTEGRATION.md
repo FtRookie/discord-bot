@@ -164,7 +164,8 @@ MessagingService is explicitly best-effort. Three mechanisms compensate, in orde
 1. **Push** — normal path, ~1s.
 2. **Catch-up poll** — the game polls `GET /commands?since=<newest issuedAt it holds>` every 30s. The command
    is appended to the log **before** the push is attempted, so even a total push failure is delivered late
-   rather than lost. The log is a delivery buffer, not a history: trimmed to 10 minutes.
+   rather than lost — except a command a moderator is waiting on (`PublishAndCollect`): that one is withdrawn
+   when no path took it, and the reply says it was not sent. The log is a delivery buffer, not a history: trimmed to 10 minutes.
 3. **Reissue** — halfway through the window the bot compares acknowledgements against the union of reported
    rosters and re-pushes **the same envelope** once if short.
 

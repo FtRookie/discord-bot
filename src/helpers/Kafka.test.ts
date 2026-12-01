@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Config } from "../Config.ts";
 import { AckFromKafka } from "./AckServer.ts";
-import { CreateCommand, PublishCommand, ToKafkaCommand } from "./GameCommands.ts";
+import { CommandsSince, CreateCommand, PublishAndCollect, PublishCommand, ToKafkaCommand } from "./GameCommands.ts";
+import { UserError } from "./Roblox.ts";
 
 const realFetch = globalThis.fetch;
 let urls: string[] = [];
@@ -72,6 +73,24 @@ describe("commands go to Kafka as well as MessagingService", () => {
 			body: { status: "ok", accepted: 0, duplicates: 0, rejected: [{ eventId: "x", error: "no" }] },
 		});
 		expect(PublishCommand(CreateCommand("ping"))).rejects.toBeDefined();
+	});
+
+	test("a command a moderator waits on is withdrawn when both fail, and the reply says it was not sent", async () => {
+		respond(500, { status: 503, body: { error: "down", err_type: "KAFKA_UNAVAILABLE" } });
+		const command = CreateCommand("kick", { userId: 1 }, "job");
+		expect(CommandsSince(0).some((c) => c.id === command.id)).toBe(true);
+
+		const error = await PublishAndCollect(command).catch((err: unknown) => err);
+		expect(error).toBeInstanceOf(UserError);
+		expect((error as Error).message).toContain("It was not sent");
+		expect(CommandsSince(0).some((c) => c.id === command.id)).toBe(false);
+	});
+
+	test("a command nobody waits on stays queued when both fail, for the catch-up poll", async () => {
+		respond(500, { status: 503, body: { error: "down", err_type: "KAFKA_UNAVAILABLE" } });
+		const command = CreateCommand("refreshPlayer", { userId: 1 });
+		await PublishCommand(command).catch(() => {});
+		expect(CommandsSince(0).some((c) => c.id === command.id)).toBe(true);
 	});
 });
 

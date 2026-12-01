@@ -59,20 +59,10 @@ export function ToKafkaCommand(command: CommandEnvelope): KafkaEnvelope {
 	};
 }
 
-/**
- * Only both paths failing throws, and then as a UserError saying the command still runs: it is already in the
- * catch-up log, so a moderator who read a bare failure and ran it again would have it run twice.
- */
-export async function PublishCommand(command: CommandEnvelope): Promise<void> {
-	try {
-		await publishEitherPath(command);
-	} catch (err) {
-		console.error(`[game] command ${command.id} not published by any path:`, err);
-		const why = err instanceof UserError ? err.message : "Couldn't reach the game servers.";
-		throw new UserError(
-			`${why}\nIt is still queued: servers pick it up within ${Config.catchUpSeconds} seconds, so don't run it again.`,
-		);
-	}
+/** Takes a command back out of the catch-up log, so a server polling it never runs it. */
+function withdraw(id: string) {
+	const index = log.findIndex((command) => command.id === id);
+	if (index >= 0) log.splice(index, 1);
 }
 
 /**
@@ -80,7 +70,7 @@ export async function PublishCommand(command: CommandEnvelope): Promise<void> {
  * reach it. Published means at least one path took it, so only both failing throws — with the push's error,
  * which is the one worded for a Discord reply.
  */
-async function publishEitherPath(command: CommandEnvelope): Promise<void> {
+export async function PublishCommand(command: CommandEnvelope): Promise<void> {
 	if (!KafkaEnabled()) return PublishMessage(COMMAND_TOPIC, command);
 
 	const [push, kafka] = await Promise.allSettled([
@@ -98,10 +88,22 @@ async function publishEitherPath(command: CommandEnvelope): Promise<void> {
  * Publish, hold for the acknowledgement window, and hand back what answered. The pending entry is closed on
  * both paths — a failed publish would otherwise leave one behind that nothing ever collects. `onUpdate` runs
  * as answers arrive, for a caller that would rather show partial results than a spinner.
+ *
+ * A moderator waits on these, so a publish no path took is withdrawn from the catch-up log: "not sent, try
+ * again" is then always true. Servers poll that log only while they cannot reach Kafka, so whether it would
+ * have run late cannot be known here.
  */
 export async function PublishAndCollect(command: CommandEnvelope, onUpdate?: AckListener): Promise<CommandAck[]> {
 	try {
 		await PublishCommand(command);
+	} catch (err) {
+		withdraw(command.id);
+		CloseCommand(command.id);
+		console.error(`[game] command ${command.id} not published by any path, withdrawn:`, err);
+		const why = err instanceof UserError ? err.message : "Couldn't reach the game servers.";
+		throw new UserError(`${why}\nIt was not sent, so nothing will run. Try again in a moment.`);
+	}
+	try {
 		await CollectAcks(command.id, Config.probe.windowMs, onUpdate);
 	} catch (err) {
 		CloseCommand(command.id);
