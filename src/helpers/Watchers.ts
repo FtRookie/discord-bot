@@ -348,7 +348,13 @@ async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): P
 
 type UpdateEntry = { header: string; date: string; lines: string[] };
 
-function parseLatestEntry(source: string): UpdateEntry | null {
+/**
+ * The first entry in the file, which is the newest. Its fields are read from its own text, up to the next entry's
+ * Header, in any order: entries carry optional fields such as Icon and Effect, and a pattern that wanted Content
+ * straight after Date skipped such an entry and announced the previous one again. A malformed newest entry gives
+ * null rather than falling through to an older one.
+ */
+export function parseLatestEntry(source: string): UpdateEntry | null {
 	// commented-out entries are unreleased updates and must never be posted
 	const code = source
 		.replace(/\/\*[\s\S]*?\*\//g, "")
@@ -356,16 +362,21 @@ function parseLatestEntry(source: string): UpdateEntry | null {
 		.filter((line) => !line.trim().startsWith("//"))
 		.join("\n");
 
-	// [^}]*? keeps the match inside one entry object, so a malformed entry can't borrow Date/Content from the next
-	const m = code.match(
-		/Header:\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')[^}]*?Date:\s*"(\d{4}-\d{2}-\d{2})"\s*,\s*Content:\s*`([^`]*)`/,
-	);
-	if (!m) return null;
+	const headerPattern = /Header:\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')/;
+	const first = code.match(headerPattern);
+	if (!first || first.index === undefined) return null;
+	const rest = code.slice(first.index + first[0].length);
+	const next = rest.search(/\bHeader:/);
+	const entry = next === -1 ? rest : rest.slice(0, next);
 
-	const header = RichTextToMarkdown((m[1] ?? m[2] ?? "").replace(/\\(.)/g, "$1")).trim();
-	const date = m[3] ?? "";
+	const dateMatch = entry.match(/\bDate:\s*"(\d{4}-\d{2}-\d{2})"/);
+	const contentMatch = entry.match(/\bContent:\s*`([^`]*)`/);
+	if (!dateMatch || !contentMatch) return null;
+
+	const header = RichTextToMarkdown((first[1] ?? first[2] ?? "").replace(/\\(.)/g, "$1")).trim();
+	const date = dateMatch[1] ?? "";
 	// convert the whole block first, so a <br/> becomes its own bullet line instead of an unquoted newline
-	const lines = RichTextToMarkdown(m[4] ?? "")
+	const lines = RichTextToMarkdown(contentMatch[1] ?? "")
 		.split("\n")
 		.map((line) => line.trim())
 		.filter(Boolean);
