@@ -15,6 +15,19 @@ let lastPlaceUpdate: number | undefined;
 let armedUntil = 0;
 let armedPublishAt = 0;
 
+export type PublishFlags = { silent: boolean; restart: boolean };
+const defaultFlags: PublishFlags = { silent: false, restart: true };
+// set by /nextpublish and consumed by the next detected publish. In memory, so a bot restart reverts to defaults.
+let nextPublish: PublishFlags = { ...defaultFlags };
+
+export function NextPublish(): PublishFlags {
+	return { ...nextPublish };
+}
+
+export function SetNextPublish(flags: PublishFlags) {
+	nextPublish = { ...flags };
+}
+
 export function StartWatchers(client: Client) {
 	const every = (name: string, fn: () => Promise<void>) => {
 		const run = async () => {
@@ -50,14 +63,23 @@ async function checkGamePublish(client: Client) {
 	lastPlaceUpdate = updatedAt;
 	if (!published) return;
 
-	armedUntil = Date.now() + Config.armWindowMs;
+	const flags = nextPublish;
+	nextPublish = { ...defaultFlags };
+
+	// silent also closes a window a previous publish left open, so nothing is posted on the back of this one
+	armedUntil = flags.silent ? 0 : Date.now() + Config.armWindowMs;
 	armedPublishAt = updatedAt;
 	lastSynced = undefined;
-	console.log(`[publish] detected (place updated ${place.updateTime}) — announcements armed`);
+	console.log(
+		`[publish] detected (place updated ${place.updateTime}) — announcements ${flags.silent ? "skipped" : "armed"}, ` +
+			`restart ${flags.restart ? "scheduled" : "skipped"}`,
+	);
 	void LogEvent("Game update detected", LogColor.System, [
-		`Published ${When(updatedAt)}. Outdated servers get a warning, then a restart.`,
+		`Published ${When(updatedAt)}.`,
+		flags.restart ? "Outdated servers get a warning, then a restart." : "Restart skipped by /nextpublish.",
+		...(flags.silent ? ["Changelog announcement skipped by /nextpublish."] : []),
 	]);
-	void announceAndRestart(); // any publish rolls out to outdated servers, changelog entry or not
+	if (flags.restart) void announceAndRestart(); // any publish rolls out to outdated servers, changelog entry or not
 	await syncChangelog(client);
 }
 
