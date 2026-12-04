@@ -6,7 +6,6 @@ import { Blocks } from "./commands/moderation/Blocks.ts";
 import { Kick } from "./commands/moderation/Kick.ts";
 import { LogCommand } from "./commands/moderation/LogCommand.ts";
 import { Lua } from "./commands/moderation/Lua.ts";
-import { NextPublishCommand } from "./commands/moderation/NextPublish.ts";
 import { Players } from "./commands/moderation/Players.ts";
 import { Servers } from "./commands/moderation/Servers.ts";
 import { Storage } from "./commands/moderation/Storage.ts";
@@ -38,5 +37,4 @@ export const Commands = [
 	Storage,
 	Lua,
 	LogCommand,
-	NextPublishCommand,
 ] satisfies Command[];

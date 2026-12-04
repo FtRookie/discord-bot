@@ -8,6 +8,11 @@ export function Env(name: string): string {
 export const Config = {
 	pollMs: 60_000, // for roblox and github watcher
 	armWindowMs: 2 * 60 * 60 * 1000, // how long after a publish an unposted changelog entry may still be announced
+	// a publish arrives as a game.publish event from npm run publish, and is also seen by the Roblox poll
+	publish: {
+		graceMs: 30_000, // the poll waits this long for the event before acting on its own
+		matchMs: 5 * 60 * 1000, // a poll detection this close to an event is the same publish
+	},
 	roblox: {
 		universeId: "10112329226",
 		placeId: "86822363308738",
@@ -38,7 +43,8 @@ export const Config = {
 	kafka: {
 		baseUrl: "http://127.0.0.1:1369",
 		timeoutMs: 5_000,
-		reconnectMs: 5_000,
+		reconnectMs: 5_000, // also the wait between read-back attempts
+		readBackAttempts: 3,
 		catchUpMarginMs: 15_000, // game events are sent in 10s batches, so they can carry an `at` that far back
 	},
 	probe: {

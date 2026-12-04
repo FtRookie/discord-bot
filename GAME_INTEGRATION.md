@@ -217,7 +217,7 @@ publish poll re-seeds on boot, so it would never be re-detected.
 | `src/commands/Announce.ts` | `/announce` → `announce` command; `duration`→`ttl`, optional `target` jobId, broadcast vs targeted reply |
 | `src/commands/moderation/Kick.ts` | `/kick` → targeted `kick` command; reports the outcome via `targetedVerdict` |
 | `src/helpers/Grants.ts` | `/blocks`, `/lua` → per-block limits written to the database (`Backend.ts`), then a `refreshPlayer` broadcast |
-| `src/helpers/Watchers.ts` | Publish detection → `restart` command → reissue check → `restartServers()`, plus pending-restart persistence and boot resume |
+| `src/helpers/Watchers.ts` | Publish detection (`game.publish` from Kafka with its `announce`/`restart` flags; the Roblox poll as fallback, deferring to an event within 5 minutes) → `restart` command → reissue check → `restartServers()`, plus pending-restart persistence and boot resume |
 | `src/helpers/Roblox.ts` | `publishMessage` (1 KiB byte guard), `restartServers`, moderation via Open Cloud |
 | `src/Config.ts` | `ack` (bind, port, path, body cap), `kafka` (client address, timeouts, read-back margin), `restart` (warn window, state path), `probe` (liveness window) |
 | `discord-bot.service` | `EnvironmentFile`, `NoNewPrivileges`, `PrivateTmp` |

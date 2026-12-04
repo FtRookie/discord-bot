@@ -1,5 +1,62 @@
 import { describe, expect, test } from "bun:test";
-import { parseLatestEntry } from "./Watchers.ts";
+import { Config } from "../Config.ts";
+import { PollActs, PublishFromKafka, parseLatestEntry, SkipPublishEvent } from "./Watchers.ts";
+
+describe("the game.publish event and the Roblox poll act once per publish", () => {
+	const minute = 60_000;
+	const now = 100 * minute;
+	const match = Config.publish.matchMs;
+
+	test("the poll stands down for an event that arrived before or during its grace period", () => {
+		expect(PollActs(now, now - 40_000)).toBe(false); // the script's event usually lands before the poll sees it
+		expect(PollActs(now, now + Config.publish.graceMs - 1)).toBe(false);
+	});
+
+	test("the poll falls back when no event came, or only one for an earlier publish", () => {
+		expect(PollActs(now, 0)).toBe(true);
+		expect(PollActs(now, now - match - 1)).toBe(true);
+	});
+
+	test("an event the poll already fell back for is ignored, even when read back late", () => {
+		expect(SkipPublishEvent(now, now - 2 * minute, now - minute)).toBe("the poll already acted on it");
+	});
+
+	test("an event is acted on when fresh and the poll has not acted", () => {
+		expect(SkipPublishEvent(now, now - 1000, 0)).toBeUndefined();
+		expect(SkipPublishEvent(now, now - 1000, now - match - 1)).toBeUndefined();
+	});
+
+	test("an event older than the match window is a read-back of something long handled", () => {
+		expect(SkipPublishEvent(now, now - match - 1, 0)).toBe("too old");
+	});
+});
+
+describe("a game.publish event", () => {
+	const envelope = (data: unknown) => ({ eventId: "e", topic: "game.publish", at: 0, data });
+
+	test("announces and restarts unless it says otherwise", () => {
+		expect(PublishFromKafka(envelope({ version: 876, placeId: 1 }))).toEqual({
+			version: 876,
+			placeId: 1,
+			flags: { announce: true, restart: true },
+		});
+	});
+
+	test("carries the flags the publish script was given", () => {
+		expect(
+			PublishFromKafka(envelope({ version: 876, placeId: 1, announce: false, restart: false }))?.flags,
+		).toEqual({
+			announce: false,
+			restart: false,
+		});
+	});
+
+	test("without a version or place id is not a publish", () => {
+		expect(PublishFromKafka(envelope({ placeId: 1 }))).toBeUndefined();
+		expect(PublishFromKafka(envelope({ version: "876", placeId: 1 }))).toBeUndefined();
+		expect(PublishFromKafka(envelope(null))).toBeUndefined();
+	});
+});
 
 const entry = (fields: string) => `\t{\n${fields}\n\t},\n`;
 const file = (...entries: string[]) => `export const UpdateLogs = [\n${entries.join("")}];\n`;
