@@ -14,7 +14,7 @@ let lastSynced: string | undefined;
 let lastHoldLog: string | undefined;
 
 export function ArmChangelog(announce: boolean, publishedAt: number) {
-	armedUntil = announce ? Date.now() + Config.armWindowMs : 0;
+	armedUntil = announce ? Date.now() + Config.github.armWindowMs : 0;
 	armedPublishAt = publishedAt;
 	lastSynced = undefined;
 }

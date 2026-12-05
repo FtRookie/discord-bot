@@ -61,7 +61,7 @@ export function StartWatchers(client: Client) {
 			}
 		};
 		void run();
-		setInterval(run, Config.pollMs);
+		setInterval(run, Config.publish.pollMs);
 	};
 
 	every("publish", () => checkGamePublish(client));

@@ -37,7 +37,6 @@ export const Commands = [
 	Builds,
 	Blocks,
 	Storage,
-	// Lua,
 	Verify,
 	LogCommand,
 ] satisfies Command[];

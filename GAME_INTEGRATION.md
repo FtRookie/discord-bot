@@ -121,7 +121,7 @@ is listed under the picture as not drawn; re-bake to pick it up. The export dir 
 - `meshes/<id>.mesh` and `textures/<id>.png`: every mesh, decal, texture and material-picker texture those name,
   downloaded through Open Cloud.
 
-`refreshPlayer` follows a write to the database (`/blocks`, `/lua`): the server holding that player pulls the
+`refreshPlayer` follows a write to the database (`/blocks`, `/verify`): the server holding that player pulls the
 database's pending changes for them and applies them, rather than waiting for their next join. It is
 broadcast and nothing waits on its acknowledgements.
 
@@ -254,7 +254,7 @@ publish poll re-seeds on boot, so it would never be re-detected.
 | `src/game/builds/BuildRender.ts`, `BuildRenderWorker.ts` | the software renderer over `assets/builds/`, and the worker thread it runs on |
 | `scripts/bake-build-assets.ts` | `assets/builds/` from an export of the game (see "Build pictures") |
 | `src/game/GameAlerts.ts` | Kafka `game.block_content.loud`, `game.server_stats` and `game.anticheat` → /log channel alerts: loud audio (per-player rate limited); servers past `Config.alerts` thresholds (on entry, escalated after 10 min, every 30 min while it lasts, and on recovery); the database down across servers; urgent anticheat kinds. Database down, urgent anticheat and escalated performance ping `alerts.pingUserId`, once per case per 10 min |
-| `src/game/Grants.ts` | `/blocks`, `/lua` → per-block limits written to the database (`Backend.ts`), then a `refreshPlayer` broadcast |
+| `src/game/Grants.ts` | `/blocks`, `/verify` → per-block limits written to the database (`Backend.ts`), then a `refreshPlayer` broadcast |
 | `src/game/Publish.ts` | Publish detection: `game.publish` from Kafka with its `announce`/`restart` flags and `restartText` warning; the Roblox poll as fallback, deferring to an event within 5 minutes |
 | `src/game/Restart.ts` | `restart` command → reissue check → `RestartServers()`, plus pending-restart persistence and boot resume |
 | `src/discord/Changelog.ts` | The changelog post a publish arms, read from the game repo's update log on GitHub |

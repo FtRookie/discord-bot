@@ -6,25 +6,27 @@ export function Env(name: string): string {
 }
 
 export const Config = {
-	pollMs: 60_000, // for roblox and github watcher
-	armWindowMs: 2 * 60 * 60 * 1000, // how long after a publish an unposted changelog entry may still be announced
-	// a publish arrives as a game.publish event from npm run publish, and is also seen by the Roblox poll
-	publish: {
-		graceMs: 30_000, // the poll waits this long for the event before acting on its own
-		matchMs: 5 * 60 * 1000, // a poll detection this close to an event is the same publish
-	},
+	// game servers
+
 	roblox: {
 		universeId: "10112329226",
 		placeId: "86822363308738",
 	},
-	// auto-restart of live servers after a new update is announced
-	honeypot: {
-		channelId: "1553379835756421160", // the trap channel
-		banMs: 15 * 60 * 1000, // posting in the trap channel bans for this long, then the bot unbans
-		deleteMessageSeconds: 15 * 60, // and wipes this much of their recent history, every channel
+	// a publish arrives as a game.publish event from npm run publish, and is also seen by the Roblox poll
+	publish: {
+		pollMs: 60_000, // for the Roblox place poll and the GitHub changelog poll
+		graceMs: 30_000, // the poll waits this long for the event before acting on its own
+		matchMs: 5 * 60 * 1000, // a poll detection this close to an event is the same publish
 	},
+	// auto-restart of live servers after a new update is announced
 	restart: {
 		warnMs: 60 * 1000, // warn players in-game, then restart outdated servers this long afterward
+	},
+	github: {
+		owner: "FtRookie",
+		repo: "overengineered",
+		filePath: "src/client/UpdateLogs.ts",
+		armWindowMs: 2 * 60 * 60 * 1000, // how long after a publish an unposted changelog entry may still be announced
 	},
 	// inbound acknowledgements from live game servers. The client hits bot.ftrookie.com on 443; a Cloudflare
 	// Origin Rule rewrites the port to nginx's 4434, which terminates TLS and reverse-proxies to the port below.
@@ -40,6 +42,9 @@ export const Config = {
 		maxInflatedBytes: 16 * 1024 * 1024, // per post; the game sends 2,000 blocks a post, well under 1 MB of JSON
 		maxServers: 10, // uploads kept per command, and so pages per reply
 	},
+	probe: {
+		windowMs: 3000, // push is ~1s and acks return over HTTP, so a few seconds covers a healthy server
+	},
 	// the database server (overengineered-database-selfhost), same box; its bot API needs BACKEND_TOKEN
 	backend: {
 		baseUrl: "http://127.0.0.1:1367/overengineered",
@@ -52,9 +57,6 @@ export const Config = {
 		reconnectMs: 5_000, // also the wait between read-back attempts
 		readBackAttempts: 3,
 		catchUpMarginMs: 15_000, // game events are sent in 10s batches, so they can carry an `at` that far back
-	},
-	probe: {
-		windowMs: 3000, // push is ~1s and acks return over HTTP, so a few seconds covers a healthy server
 	},
 	// high-severity game events posted to the /log channel, read from Kafka (see GameAlerts.ts)
 	alerts: {
@@ -78,11 +80,39 @@ export const Config = {
 		// game.server_stats `databaseUp` is each server's own view; down needs half the servers heard from lately
 		databaseFreshMs: 150 * 1000,
 	},
-	github: {
-		owner: "FtRookie",
-		repo: "overengineered",
-		filePath: "src/client/UpdateLogs.ts",
+
+	// the Discord guild
+
+	discord: {
+		guildId: "1504937260590829679", // the only guild the bot stays in; automatically leaves others
+		testMode: false, // posts to testChannelId and renders the mention without notifying anyone
+		channelId: "1504938210336178357",
+		testChannelId: "1504994514719342743",
+		buildChannelId: "1504944049298346024", // GitHub build/check webhook posts here; the bot prunes the successes
+		githubWebhookId: "1504944971311091783", // author id of that webhook, so only its posts are ever deleted
+		pingRoleId: "1504937731745386496",
 	},
+	honeypot: {
+		channelId: "1553379835756421160", // the trap channel
+		banMs: 15 * 60 * 1000, // posting in the trap channel bans for this long, then the bot unbans
+		deleteMessageSeconds: 15 * 60, // and wipes this much of their recent history, every channel
+	},
+	// joining this voice channel creates one for that member and moves them in (see VoiceRooms.ts)
+	voiceHub: {
+		channelId: "1575111150276837506",
+	},
+	// One-time setup so the bot can set per-role command visibility itself, instead of by hand in Server
+	// Settings → Integrations. That edit needs a *user* access token — a bot token is rejected — so
+	// `bun run authorize` runs the consent flow once and stores the refresh token in oauth.json (0600, kept
+	// out of data.db), which the bot rotates on startup. Needs DISCORD_CLIENT_ID/DISCORD_CLIENT_SECRET and
+	// the redirect URI registered in the portal. DISCORD_REFRESH_TOKEN seeds a deploy that carries no file.
+	oauth: {
+		redirectUri: "http://127.0.0.1:53134/callback",
+		scope: "applications.commands.permissions.update",
+	},
+
+	// auto-replies and user tools
+
 	mention: {
 		rate: 3, // game-link replies per minute before the user is timed out
 	},
@@ -97,36 +127,14 @@ export const Config = {
 		maxUploadBytes: 8 * 1024 * 1024, // /pixerialize: bounds download and decode work
 		maxSourcePixels: 4096 * 4096, // /pixerialize: guards decode memory
 	},
-	// joining this voice channel creates one for that member and moves them in (see VoiceRooms.ts)
-	voiceHub: {
-		channelId: "1575111150276837506",
+	userid: {
+		windowMs: 60 * 1000, // rolling window for per-user lookup rate limiting
+		maxLookups: 5, // per window; the owner is exempt
 	},
 	// Cloudflare WARP in local-proxy mode (`warp-cli mode proxy`). Fetches of user-supplied links go through it,
 	// so an IP-grabber link logs a Cloudflare address, not the host's. Fails closed: no WARP, no fetch.
 	warp: {
 		host: "127.0.0.1",
 		port: 40000, // must match `warp-cli proxy port`
-	},
-	userid: {
-		windowMs: 60 * 1000, // rolling window for per-user lookup rate limiting
-		maxLookups: 5, // per window; the owner is exempt
-	},
-	discord: {
-		guildId: "1504937260590829679", // the only guild the bot stays in; automatically leaves others
-		testMode: false, // posts to testChannelId and renders the mention without notifying anyone
-		channelId: "1504938210336178357",
-		testChannelId: "1504994514719342743",
-		buildChannelId: "1504944049298346024", // GitHub build/check webhook posts here; the bot prunes the successes
-		githubWebhookId: "1504944971311091783", // author id of that webhook, so only its posts are ever deleted
-		pingRoleId: "1504937731745386496",
-	},
-	// One-time setup so the bot can set per-role command visibility itself, instead of by hand in Server
-	// Settings → Integrations. That edit needs a *user* access token — a bot token is rejected — so
-	// `bun run authorize` runs the consent flow once and stores the refresh token in oauth.json (0600, kept
-	// out of data.db), which the bot rotates on startup. Needs DISCORD_CLIENT_ID/DISCORD_CLIENT_SECRET and
-	// the redirect URI registered in the portal. DISCORD_REFRESH_TOKEN seeds a deploy that carries no file.
-	oauth: {
-		redirectUri: "http://127.0.0.1:53134/callback",
-		scope: "applications.commands.permissions.update",
 	},
 };

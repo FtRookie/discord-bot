@@ -5,7 +5,7 @@ import { UserError } from "../util/Errors.ts";
 import { Commands } from "./Commands.ts";
 
 // self-serve commands whose every use would only be noise in the log
-const UNLOGGED = new Set(["lua", "reminder", "verify"]);
+const UNLOGGED = new Set(["reminder", "verify"]);
 
 export async function RunCommand(interaction: Interaction): Promise<void> {
 	if (!interaction.isChatInputCommand()) return;
