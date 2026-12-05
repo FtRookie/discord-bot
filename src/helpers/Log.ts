@@ -40,6 +40,8 @@ export const LogColor = {
 	Lift: 0x57f287, // green: unbans, a punishment ending
 	System: 0x5865f2, // blurple: the bot acting on its own (rollouts, restarts)
 	Info: 0x99aab5, // gray: read-only commands
+	Alert: 0x992d22, // dark red: the game in trouble (database down, anticheat, a struggling server)
+	Warning: 0xf0b232, // amber: worth a look, not urgent (loud audio)
 	Failed: 0xeb459e, // pink: anything that didn't go through — kept apart from red so it can't pass for a ban
 } as const;
 
@@ -103,14 +105,24 @@ function buttons(authorId: string | undefined, jump?: string, jumpLabel = "Jump"
 
 /**
  * Post an event to the /log channel. Best-effort and never throws: a missing channel or a lost permission
- * must not break whatever was being logged, so failures go to the console instead.
+ * must not break whatever was being logged, so failures go to the console instead. `ping` is a Discord user id
+ * to notify, outside the embed since mentions inside one never notify; it is the only mention allowed through.
  */
-export async function Log(embed: EmbedBuilder, components: ActionRowBuilder<ButtonBuilder>[] = []): Promise<void> {
+export async function Log(
+	embed: EmbedBuilder,
+	components: ActionRowBuilder<ButtonBuilder>[] = [],
+	ping?: string,
+): Promise<void> {
 	if (!channelId || !client) return;
 	try {
 		const channel = await client.channels.fetch(channelId);
 		if (!channel?.isSendable()) throw new Error("not a channel the bot can send to");
-		await channel.send({ embeds: [embed], components, allowedMentions: { parse: [] } });
+		await channel.send({
+			content: ping ? `<@${ping}>` : undefined,
+			embeds: [embed],
+			components,
+			allowedMentions: { parse: [], users: ping ? [ping] : [] },
+		});
 	} catch (err) {
 		console.error(`[log] posting to ${channelId} failed:`, err);
 	}
@@ -296,13 +308,19 @@ export function StartLog(c: Client): void {
 
 /**
  * A one-off event with no message behind it: an automatic punishment, a game rollout, a guild the bot left.
- * `detail`, when given, follows the lines as its own paragraph.
+ * `detail`, when given, follows the lines as its own paragraph; `ping` notifies one user, as in Log.
  */
-export async function LogEvent(title: string, color: number, lines: string[], detail?: string): Promise<void> {
+export async function LogEvent(
+	title: string,
+	color: number,
+	lines: string[],
+	detail?: string,
+	ping?: string,
+): Promise<void> {
 	const parts = [...lines];
 	if (detail) parts.push("", clip(detail, 1500), "");
 	parts.push(`**At** ${When(Date.now())}`);
-	await Log(new EmbedBuilder().setColor(color).setTitle(title).setDescription(parts.join("\n")));
+	await Log(new EmbedBuilder().setColor(color).setTitle(title).setDescription(parts.join("\n")), [], ping);
 }
 
 function optionValue(option: CommandInteractionOption): string {

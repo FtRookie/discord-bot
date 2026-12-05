@@ -252,6 +252,7 @@ publish poll re-seeds on boot, so it would never be re-detected.
 | `src/helpers/BuildUploads.ts` | `/ack/:id/builds` uploads: gunzip, validation, joining a server's posts, waiting |
 | `src/helpers/BuildRender.ts`, `BuildRenderWorker.ts` | the software renderer over `assets/builds/`, and the worker thread it runs on |
 | `scripts/bake-build-assets.ts` | `assets/builds/` from an export of the game (see "Build pictures") |
+| `src/helpers/GameAlerts.ts` | Kafka `game.block_content.loud`, `game.server_stats` and `game.anticheat` → /log channel alerts: loud audio (per-player rate limited); servers past `Config.alerts` thresholds (on entry, escalated after 10 min, every 30 min while it lasts, and on recovery); the database down across servers; urgent anticheat kinds. Database down, urgent anticheat and escalated performance ping `alerts.pingUserId`, once per case per 10 min |
 | `src/helpers/Grants.ts` | `/blocks`, `/lua` → per-block limits written to the database (`Backend.ts`), then a `refreshPlayer` broadcast |
 | `src/helpers/Watchers.ts` | Publish detection (`game.publish` from Kafka with its `announce`/`restart` flags and `restartText` warning; the Roblox poll as fallback, deferring to an event within 5 minutes) → `restart` command → reissue check → `restartServers()`, plus pending-restart persistence and boot resume |
 | `src/helpers/Roblox.ts` | `publishMessage` (1 KiB byte guard), `restartServers`, moderation via Open Cloud |

@@ -56,6 +56,28 @@ export const Config = {
 	probe: {
 		windowMs: 3000, // push is ~1s and acks return over HTTP, so a few seconds covers a healthy server
 	},
+	// high-severity game events posted to the /log channel, read from Kafka (see GameAlerts.ts)
+	alerts: {
+		// game.block_content.loud: the game already reports only sounds held loud for over a second
+		loudMinVolume: 0.1, // a speaker turned down this far is not loud to anyone, whatever the sound
+		loudPerPlayer: 3, // posts per player per window, so one player cycling sounds cannot flood the channel
+		loudWindowMs: 10 * 60 * 1000,
+		// game.server_stats, sent every 60s per server: a server is in trouble past any of these
+		fpsLow1Percent: 15, // the slowest 1% of server frames, as frames per second
+		memoryMb: 5000, // Roblox stops a server that runs out of memory, a little above 6 GB
+		minUptimeMinutes: 3, // a server's first minutes are slow on any server
+		remindMs: 30 * 60 * 1000, // a server still in trouble is posted again this often
+		forgetMs: 5 * 60 * 1000, // a server with no stats this long has shut down; its state is dropped
+		// the most severe cases also ping this Discord user: the database down, an urgent anticheat event, and a
+		// server whose performance stays low for escalateMs
+		pingUserId: "484529511468236802",
+		pingCooldownMs: 10 * 60 * 1000, // per case, so a burst still posts every event but pings once
+		escalateMs: 10 * 60 * 1000, // ten straight minutes of stats in trouble, not one bad report
+		// game.anticheat kinds that ping: an admin command run by a non-admin (auto-banned), or a tampered client
+		urgentAnticheat: ["admin_remote", "integrity"],
+		// game.server_stats `databaseUp` is each server's own view; down needs half the servers heard from lately
+		databaseFreshMs: 150 * 1000,
+	},
 	github: {
 		owner: "FtRookie",
 		repo: "overengineered",

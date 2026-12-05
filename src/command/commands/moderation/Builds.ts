@@ -80,8 +80,8 @@ export const Builds = new Command({
 				const heading = `${server} · plot ${i + 1} / ${plots.length}`;
 				const text = plotText(heading, plot, upload, names);
 				return {
-					make: () => {
-						const made = queue.then(() => picture(text, plot));
+					make: (signal) => {
+						const made = queue.then(() => picture(text, plot, signal));
 						queue = made.catch(() => {});
 						return made;
 					},
@@ -130,8 +130,8 @@ function plotText(heading: string, plot: UploadedPlot, upload: ServerBuilds, nam
 
 const RENDER_LINE = 200;
 
-async function picture(text: string, plot: UploadedPlot): Promise<PageBody> {
-	const reply = await renderOffThread({ plots: [plot] });
+async function picture(text: string, plot: UploadedPlot, signal: AbortSignal): Promise<PageBody> {
+	const reply = await renderOffThread({ plots: [plot] }, signal);
 	if ("error" in reply) return { content: `${text}\nCould not render: ${reply.error}`.slice(0, 2000) };
 
 	const unknown =
@@ -142,17 +142,27 @@ async function picture(text: string, plot: UploadedPlot): Promise<PageBody> {
 	};
 }
 
-function renderOffThread(request: RenderRequest): Promise<RenderReply> {
-	return new Promise((resolve) => {
+/** Rejects with the signal's reason, the worker terminated, once `signal` aborts before the render is done */
+function renderOffThread(request: RenderRequest, signal: AbortSignal): Promise<RenderReply> {
+	return new Promise((resolve, reject) => {
+		if (signal.aborted) {
+			reject(signal.reason);
+			return;
+		}
+
 		const worker = new Worker(new URL("../../../helpers/BuildRenderWorker.ts", import.meta.url).href);
-		worker.onmessage = (event: MessageEvent<RenderReply>) => {
+		const onAbort = () => {
 			worker.terminate();
-			resolve(event.data);
+			reject(signal.reason);
 		};
-		worker.onerror = (event) => {
+		signal.addEventListener("abort", onAbort, { once: true });
+		const finish = (reply: RenderReply) => {
+			signal.removeEventListener("abort", onAbort);
 			worker.terminate();
-			resolve({ error: event.message });
+			resolve(reply);
 		};
+		worker.onmessage = (event: MessageEvent<RenderReply>) => finish(event.data);
+		worker.onerror = (event) => finish({ error: event.message });
 		worker.postMessage(request);
 	});
 }

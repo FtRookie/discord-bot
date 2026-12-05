@@ -7,30 +7,47 @@ const PAGE_TIMEOUT_MS = 10 * 60 * 1000;
 export type PageBody = { content: string; files?: AttachmentBuilder[] };
 /**
  * Text, a message with attachments, or one made on demand: `make` runs the first time the page is shown or is
- * next after the one shown, and the page shows `loading` until it settles
+ * next after the one shown, and the page shows `loading` until it settles. `signal` aborts once the user has
+ * paged away so that the page is neither shown nor next; `make` should then stop and reject, and it runs
+ * again if the page comes back.
  */
-export type LazyPage = { make: () => Promise<PageBody>; loading: string };
+export type LazyPage = { make: (signal: AbortSignal) => Promise<PageBody>; loading: string };
 export type Page = string | PageBody | LazyPage;
 
-const started = new WeakMap<LazyPage, Promise<PageBody>>();
+type Making = { readonly body: Promise<PageBody>; readonly abort: AbortController };
+const making = new WeakMap<LazyPage, Making>();
 const settled = new WeakMap<LazyPage, PageBody>();
 const bodyNow = (page: Page): PageBody | undefined =>
 	typeof page === "string" ? { content: page } : "make" in page ? settled.get(page) : page;
+/** Rejects only when the page was cancelled */
 const bodyLater = (page: Page): Promise<PageBody> => {
 	if (typeof page === "string") return Promise.resolve({ content: page });
 	if (!("make" in page)) return Promise.resolve(page);
-	let body = started.get(page);
-	if (!body) {
-		body = page
-			.make()
-			.catch((err) => ({ content: `${page.loading}\nFailed: ${err}` }))
-			.then((made) => {
-				settled.set(page, made);
-				return made;
-			});
-		started.set(page, body);
-	}
+	const running = making.get(page);
+	if (running) return running.body;
+
+	const abort = new AbortController();
+	const body = page.make(abort.signal).then(
+		(made) => {
+			settled.set(page, made);
+			return made;
+		},
+		(err) => {
+			if (abort.signal.aborted) {
+				making.delete(page);
+				throw err;
+			}
+			const failed = { content: `${page.loading}\nFailed: ${err}` };
+			settled.set(page, failed);
+			return failed;
+		},
+	);
+	making.set(page, { body, abort });
 	return body;
+};
+const cancel = (page: Page | undefined) => {
+	if (!page || typeof page === "string" || !("make" in page) || settled.has(page)) return;
+	making.get(page)?.abort.abort();
 };
 // attachments: [] drops the previous page's files; a page without any must not keep showing them
 const payload = (body: PageBody) => ({ content: body.content, files: body.files ?? [], attachments: [] });
@@ -82,17 +99,23 @@ export async function Paginate(interaction: ChatInputCommandInteraction, pages: 
 		allowedMentions: { parse: [] },
 	});
 	// a page still pending when shown replaces its loading line once done, unless the user has moved on by then;
-	// the next page is started too, so paging forward rarely waits
+	// the next page is started too, so paging forward rarely waits, and every other page still being made is
+	// cancelled, so skipping through pages does not leave their work running
 	const fillIn = (index: number) => {
+		for (const [i, other] of pages.entries()) if (i !== index && i !== index + 1) cancel(other);
+
 		const next = pages[index + 1];
 		const p = pages[index] ?? first;
 		if (!bodyNow(p)) {
-			void bodyLater(p).then((body) => {
-				if (page !== index) return;
-				return interaction.editReply({ ...payload(body), components: [controls(index, true)] });
-			});
+			void bodyLater(p).then(
+				(body) => {
+					if (page !== index) return;
+					return interaction.editReply({ ...payload(body), components: [controls(index, true)] });
+				},
+				() => {},
+			);
 		}
-		if (next) void bodyLater(next);
+		if (next) bodyLater(next).catch(() => {});
 	};
 	fillIn(page);
 

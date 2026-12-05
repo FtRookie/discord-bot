@@ -5,7 +5,7 @@ import { Command } from "../../Command.ts";
 
 export const LogCommand = new Command({
 	name: "log",
-	description: "Post moderation events and deleted or edited messages to a channel (again on it to turn off)",
+	description: "Post moderation events, game alerts and deleted or edited messages to a channel (again to turn off)",
 	permissions: Perms.Moderate,
 	contexts: InteractionContextType.Guild,
 	ephemeral: true,
@@ -20,7 +20,8 @@ export const LogCommand = new Command({
 		} else {
 			SetLogChannel(channel.id);
 			content =
-				`Logging to <#${channel.id}>: honeypot bans and unbans, and deleted and edited messages. ` +
+				`Logging to <#${channel.id}>: honeypot bans and unbans, deleted and edited messages, and game alerts ` +
+				"(loud audio, low server performance). " +
 				"Keep it private — deleted messages are reposted there in full. Run `/log` on it again to stop.";
 		}
 		await interaction.editReply({ content, allowedMentions: { parse: [] } });

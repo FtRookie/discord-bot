@@ -5,6 +5,7 @@ import { StartAccountLinks } from "./helpers/AccountLinks.ts";
 import { StartGameChannel, StartKafkaAcks } from "./helpers/AckServer.ts";
 import { StartBuildNotifications } from "./helpers/BuildNotifications.ts";
 import { SyncCommandPermissions } from "./helpers/CommandPerms.ts";
+import { StartGameAlerts } from "./helpers/GameAlerts.ts";
 import { StartHoneypot } from "./helpers/Honeypot.ts";
 import { LogColor, LogCommandRun, LogEvent, StartLog, When, Who } from "./helpers/Log.ts";
 import { Can, EnsureRole, SyncPermissionRoles } from "./helpers/Permissions.ts";
@@ -53,6 +54,7 @@ client.once(Events.ClientReady, async (c) => {
 	start("game channel", StartGameChannel);
 	start("Kafka acks", StartKafkaAcks);
 	start("account links", StartAccountLinks);
+	start("game alerts", StartGameAlerts);
 	start("reminders", () => StartReminders(client));
 	start("build notifications", () => StartBuildNotifications(client));
 	start("honeypot", () => StartHoneypot(client));
