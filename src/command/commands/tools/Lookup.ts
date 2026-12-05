@@ -20,27 +20,26 @@ const since = (link: AccountLink) => `linked ${when(link.linkedAt, "R")}`;
 
 export const Lookup = new Command({
 	name: "lookup",
-	description: "Look up a Roblox account, and for staff the Discord account linked to it",
+	description: "Look up a Roblox account by username or ID, or (staff) the one a member linked",
 	contexts: InteractionContextType.Guild,
 	permissions: Perms.None,
 	ephemeral: true,
-	subcommands: {
-		roblox: {
-			description: "A Roblox user's name and ID, and for staff their linked Discord account",
-			options: { user: userOption({ description: "Roblox username or user ID" }) },
-		},
-		discord: {
-			description: "The Roblox account a Discord member linked with /verify (staff only)",
-			options: { member: { member: { description: "Discord member", required: true } } },
-		},
+	// one or the other: Discord has no way to require exactly one of two options
+	options: {
+		member: { member: { description: "A Discord member, for the Roblox account they linked (staff only)" } },
+		user: userOption({ description: "A Roblox username or user ID", required: false }),
 	},
 	async execute(interaction) {
 		const caller = interaction.user.id;
+		const member = interaction.options.getUser("member");
+		const input = interaction.options.getString("user");
+		if (member && input) throw new UserError("Give a member or a Roblox user, not both.");
 		if (!can(caller, Perms.Unlimited)) rateLimit(caller);
 
 		let content: string;
-		if (interaction.options.getSubcommand() === "roblox") {
-			const user = await resolveUser(interaction.options.getString("user", true));
+		if (!member) {
+			if (!input) throw new UserError("Give a member, or a Roblox username or user ID.");
+			const user = await resolveUser(input);
 			content = robloxLine(user);
 			if (seesLinks(caller)) {
 				const link = linkByRoblox(user.id);
@@ -50,7 +49,6 @@ export const Lookup = new Command({
 			}
 		} else {
 			if (!seesLinks(caller)) throw new UserError("Only staff can look up account links.");
-			const member = interaction.options.getUser("member", true);
 			const link = linkByDiscord(member.id);
 			if (!link) {
 				content = `<@${member.id}> has not linked a Roblox account.`;

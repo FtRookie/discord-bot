@@ -20,7 +20,7 @@ on Bun.
   - `/render` — render a hex string as a pixel-grid PNG
   - `/pixerialize` — the inverse: downscale an image back to a hex string
   - `/ban` · `/unban` · `/banlog` — Roblox moderation via the Open Cloud API
-  - `/lookup roblox` · `/lookup discord` — a Roblox user's name and ID; staff also see the Discord account linked to it with `/verify`, and can look up a member's linked Roblox account
+  - `/lookup` — pick a Discord member or type a Roblox username/ID: shows the Roblox name and ID, and for staff the account link made with `/verify`
   - `/log #channel` — post honeypot bans, deleted/edited messages, every command run (except /reminder and /verify), timeouts, game rollouts and other bot actions there; run it on the same channel again to stop
   - `/reaction add|remove|list` — manage keyword→emoji auto-reactions
 - **Honeypot** — anyone who posts in the trap channel (`Config.honeypot.channelId`) is banned for 15
