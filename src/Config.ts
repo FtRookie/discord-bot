@@ -32,7 +32,13 @@ export const Config = {
 		hostname: "127.0.0.1", // loopback only, so Bun is never internet-facing and needs no firewall rule
 		port: 1368, // arbitrary as long as nginx points here and nothing else on the box uses it (1367 is dbrelay's)
 		path: "/ack", // acks go to `${path}/<commandId>`, leaving /command and friends free to split out later
-		maxBodyBytes: 256 * 1024, // bounds the resource, not the server count: no real roster comes close
+		maxBodyBytes: 4 * 1024 * 1024, // bounds the resource, not the server count; sized for gzipped /builds uploads
+	},
+	// /builds: a server's blocks arrive as gzipped POSTs to `${ack.path}/<id>/builds` (see BuildUploads.ts)
+	builds: {
+		uploadWaitMs: 15_000, // after the acknowledgement window, how long to wait for every post of the servers that said yes
+		maxInflatedBytes: 16 * 1024 * 1024, // per post; the game sends 2,000 blocks a post, well under 1 MB of JSON
+		maxServers: 10, // uploads kept per command, and so pages per reply
 	},
 	// the database server (overengineered-database-selfhost), same box; its bot API needs BACKEND_TOKEN
 	backend: {

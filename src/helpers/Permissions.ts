@@ -14,7 +14,7 @@ export const Perms = {
 	Moderate: 1 << 1, // /ban /kick /unban /banlog /honeypot
 	Announce: 1 << 2, // /announce
 	Configure: 1 << 3, // /reaction, /reply
-	Inspect: 1 << 4, // /servers, /players
+	Inspect: 1 << 4, // /servers, /players, /builds
 	Owner: 1 << 5, // owner and co-owners; no role is created for it
 } as const;
 

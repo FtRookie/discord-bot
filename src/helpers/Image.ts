@@ -1,6 +1,6 @@
 // Dependency-light pixel-grid helpers shared by /render and /pixerialize.
 
-import { deflateSync } from "node:zlib";
+import { deflateSync, inflateSync } from "node:zlib";
 
 export namespace Image {
 	/** Nearest-neighbor upscale so pixels stay crisp instead of blurring. */
@@ -99,5 +99,78 @@ export namespace Image {
 			chunk("IDAT", deflateSync(raw)),
 			chunk("IEND", Buffer.alloc(0)),
 		]);
+	}
+
+	/** 8-bit greyscale, grey+alpha, RGB or RGBA, or greyscale under 8 bits, unfiltered or filtered; no palette or interlace */
+	export function decodePng(buf: Buffer): { w: number; h: number; rgba: Uint8Array } {
+		let at = 8,
+			w = 0,
+			h = 0,
+			depth = 0,
+			type = 0;
+		const idat: Buffer[] = [];
+		while (at < buf.length) {
+			const len = buf.readUInt32BE(at);
+			const kind = buf.toString("latin1", at + 4, at + 8);
+			const data = buf.subarray(at + 8, at + 8 + len);
+			if (kind === "IHDR")
+				[w, h, depth, type] = [data.readUInt32BE(0), data.readUInt32BE(4), data[8] ?? 0, data[9] ?? 0];
+			else if (kind === "IDAT") idat.push(data);
+			else if (kind === "IEND") break;
+			at += 12 + len;
+		}
+		const channels = ({ 0: 1, 2: 3, 4: 2, 6: 4 } as Record<number, number>)[type];
+		if (!channels) throw new Error(`png colour type ${type}`);
+		if (depth !== 8 && !(type === 0 && depth < 8)) throw new Error(`png bit depth ${depth}`);
+		const raw = inflateSync(Buffer.concat(idat));
+		const stride = Math.ceil((w * channels * depth) / 8);
+		const bpp = Math.max(1, (channels * depth) / 8);
+		const px = new Uint8Array(h * stride);
+		for (let y = 0; y < h; y++) {
+			const filter = raw[y * (stride + 1)] ?? 0;
+			const src = y * (stride + 1) + 1;
+			for (let x = 0; x < stride; x++) {
+				const a = x >= bpp ? (px[y * stride + x - bpp] ?? 0) : 0;
+				const b = y > 0 ? (px[(y - 1) * stride + x] ?? 0) : 0;
+				const c = x >= bpp && y > 0 ? (px[(y - 1) * stride + x - bpp] ?? 0) : 0;
+				const v = raw[src + x] ?? 0;
+				let out = v;
+				if (filter === 1) out = v + a;
+				else if (filter === 2) out = v + b;
+				else if (filter === 3) out = v + ((a + b) >> 1);
+				else if (filter === 4) {
+					const p = a + b - c,
+						pa = Math.abs(p - a),
+						pb = Math.abs(p - b),
+						pc = Math.abs(p - c);
+					out = v + (pa <= pb && pa <= pc ? a : pb <= pc ? b : c);
+				}
+				px[y * stride + x] = out & 255;
+			}
+		}
+		const rgba = new Uint8Array(w * h * 4);
+		if (depth < 8) {
+			const max = (1 << depth) - 1;
+			for (let y = 0; y < h; y++)
+				for (let x = 0; x < w; x++) {
+					const bit = x * depth;
+					const v = (((px[y * stride + (bit >> 3)] ?? 0) >> (8 - depth - (bit & 7))) & max) * (255 / max);
+					rgba.set([v, v, v, 255], (y * w + x) * 4);
+				}
+			return { w, h, rgba };
+		}
+		for (let i = 0; i < w * h; i++) {
+			const s = px.subarray(i * channels, i * channels + channels);
+			const [r, g, b, a] =
+				channels === 1
+					? [s[0] ?? 0, s[0] ?? 0, s[0] ?? 0, 255]
+					: channels === 2
+						? [s[0] ?? 0, s[0] ?? 0, s[0] ?? 0, s[1] ?? 0]
+						: channels === 3
+							? [s[0] ?? 0, s[1] ?? 0, s[2] ?? 0, 255]
+							: [s[0] ?? 0, s[1] ?? 0, s[2] ?? 0, s[3] ?? 0];
+			rgba.set([r, g, b, a], i * 4);
+		}
+		return { w, h, rgba };
 	}
 }

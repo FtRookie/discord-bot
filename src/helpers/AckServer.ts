@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { Elysia, t } from "elysia";
 import { Config, Env } from "../Config.ts";
+import { RecordBuilds } from "./BuildUploads.ts";
 import { CommandsSince } from "./GameCommands.ts";
 import { type KafkaEnvelope, KafkaSubscribe } from "./Kafka.ts";
 
@@ -219,6 +220,33 @@ export function StartGameChannel() {
 					? new Response(null, { status: 204 })
 					: new Response("Unknown command", { status: 409 }),
 			{ params: t.Object({ id: t.String({ minLength: 1, maxLength: 64 }) }), body: AckBody },
+		)
+		// a server's blocks for /builds, in one or more posts: data only, accepted just for an open `builds` command, so a leaked
+		// secret can add a picture to a reply already in flight and nothing more
+		.post(
+			`${Config.ack.path}/:id/builds`,
+			async ({ params, query, headers, request }) => {
+				const body = new Uint8Array(await request.arrayBuffer());
+				const encoding = headers["content-encoding"] ?? null;
+				const { status, reason } = RecordBuilds(
+					params.id,
+					query.jobId,
+					query.part ?? 1,
+					query.of ?? 1,
+					body,
+					encoding,
+				);
+				return new Response(reason ?? null, { status });
+			},
+			{
+				parse: "none",
+				params: t.Object({ id: t.String({ minLength: 1, maxLength: 64 }) }),
+				query: t.Object({
+					jobId: t.String({ minLength: 1, maxLength: 64 }),
+					part: t.Optional(t.Numeric()),
+					of: t.Optional(t.Numeric()),
+				}),
+			},
 		)
 		// catch-up for whatever MessagingService dropped: servers poll with the newest issuedAt they hold, so
 		// a dropped push costs latency rather than a missed command

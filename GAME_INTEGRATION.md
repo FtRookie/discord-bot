@@ -68,7 +68,9 @@ drops to `User=ftrookie` — the process never needs read access to the file, an
 deploy directory where `git pull` could touch it.
 
 **Ack-only by design.** The endpoint accepts acknowledgements and nothing else. If the secret leaks, the worst
-outcome is a forged acknowledgement — never a triggerable action. Keep it that way.
+outcome is a forged acknowledgement — never a triggerable action. Keep it that way. The one other thing it
+accepts is data, not an action: `POST /ack/<id>/builds`, a server's blocks for an open `builds` command,
+so a leaked secret can at most put a wrong picture in a `/builds` reply already in flight.
 
 Known gap: ufw allows Cloudflare's **IPv4** ranges on 4434 but not IPv6. Fine while the origin has no AAAA
 record; add the v6 ranges before adding one.
@@ -79,7 +81,7 @@ record; add the v6 ranges before adding one.
 
 ### Command (bot → game, `COMMAND` topic)
 
-Five commands exist today, all issued from this repo:
+These commands exist today, all issued from this repo (plus `grantAchievement`, sent by `/verify`):
 
 ```jsonc
 { "id": "<uuid>", "name": "restart",       "issuedAt": 1784850639123, "args": { "ttl": 60, "text": "…" } }
@@ -87,7 +89,36 @@ Five commands exist today, all issued from this repo:
 { "id": "<uuid>", "name": "ping",          "issuedAt": 1784850639123 }
 { "id": "<uuid>", "name": "kick",          "issuedAt": 1784850639123, "args": { "userId": 123, "reason": "…" } }
 { "id": "<uuid>", "name": "refreshPlayer", "issuedAt": 1784850639123, "args": { "userId": 123 } }
+{ "id": "<uuid>", "name": "builds",        "issuedAt": 1784850639123, "args": { "userId": 123 } }
 ```
+
+`builds` (`/builds`) asks for a picture of what is built. Roblox cannot render on a server, so the server
+answers `Success` like any command (over Kafka and `/ack`), then POSTs its blocks, gzipped, to
+`/ack/<id>/builds?jobId=…&part=…&of=…`: `{ plots: [{ ownerId, origin, blocks }], truncated }`. `origin` is the
+plot's BuildingArea pivot as `CFrame:GetComponents()`, and each block is a save's block
+(`BlocksSerializer.objectToJson`) cut to `id`, `loc`, `scl`, `col`, `mat` and `config.color`, at most 20,000 per
+server. The blocks go 2,000 to a post so no request nears the 1024 KB at which Roblox is reported to refuse a
+body (DevForum, for `PostAsync`; the docs give no figure); a plot spread over posts is named in each, and the bot
+joins them back by `ownerId`. That half skips Kafka because topics are schema-checked with 2000-character
+strings, far short of a build. With `userId`, only that player's plot is sent, and a server without it answers
+`Nothing`. The bot waits up to `builds.uploadWaitMs` past the acknowledgement window for every post of each
+server that said yes, then renders one page per server (`BuildRender.ts`, on a worker thread).
+
+#### Build pictures: the baked assets
+
+`BuildRender.ts` rebuilds each block from the game's own block models, so it reads `assets/builds/`, baked by
+`bun run scripts/bake-build-assets.ts <export dir> <game repo>`. A block added to the game after the last bake
+is listed under the picture as not drawn; re-bake to pick it up. The export dir holds:
+
+- `models.json`: every model under `ReplicatedStorage.Assets.BlocksModels`, part by part (pivot-relative CFrame,
+  size, colour, material, transparency, the STATIC_COLOR / STATIC_MATERIAL / TRANSPARENT_MATERIAL tags, mesh id,
+  decals and textures). The models exist only at runtime, so this comes from a running Studio.
+- `unions.json`: every union under `game/Assets`, keyed `name|size` with sizes to 2 decimals, flattened by Lune into
+  the parts it was made from (positive and negative), read from `ChildData2`, or from the uploaded
+  PartOperationAsset its `Content` names.
+- `plot.json`: the map parts under one plot, relative to its BuildingArea.
+- `meshes/<id>.mesh` and `textures/<id>.png`: every mesh, decal, texture and material-picker texture those name,
+  downloaded through Open Cloud.
 
 `refreshPlayer` follows a write to the database (`/blocks`, `/lua`): the server holding that player pulls the
 database's pending changes for them and applies them, rather than waiting for their next join. It is
@@ -216,6 +247,10 @@ publish poll re-seeds on boot, so it would never be re-detected.
 | `src/commands/Servers.ts` | `/servers` → `ping` probe, reporting confirmed-live and peer-attested separately |
 | `src/commands/Announce.ts` | `/announce` → `announce` command; `duration`→`ttl`, optional `target` jobId, broadcast vs targeted reply |
 | `src/commands/moderation/Kick.ts` | `/kick` → targeted `kick` command; reports the outcome via `targetedVerdict` |
+| `src/command/commands/moderation/Builds.ts` | `/builds` → `builds` command (optional `target` jobId, `player`), one page per answering server: its plots pictured, each owner with their block counts |
+| `src/helpers/BuildUploads.ts` | `/ack/:id/builds` uploads: gunzip, validation, joining a server's posts, waiting |
+| `src/helpers/BuildRender.ts`, `BuildRenderWorker.ts` | the software renderer over `assets/builds/`, and the worker thread it runs on |
+| `scripts/bake-build-assets.ts` | `assets/builds/` from an export of the game (see "Build pictures") |
 | `src/helpers/Grants.ts` | `/blocks`, `/lua` → per-block limits written to the database (`Backend.ts`), then a `refreshPlayer` broadcast |
 | `src/helpers/Watchers.ts` | Publish detection (`game.publish` from Kafka with its `announce`/`restart` flags and `restartText` warning; the Roblox poll as fallback, deferring to an event within 5 minutes) → `restart` command → reissue check → `restartServers()`, plus pending-restart persistence and boot resume |
 | `src/helpers/Roblox.ts` | `publishMessage` (1 KiB byte guard), `restartServers`, moderation via Open Cloud |
@@ -223,7 +258,8 @@ publish poll re-seeds on boot, so it would never be re-detected.
 | `discord-bot.service` | `EnvironmentFile`, `NoNewPrivileges`, `PrivateTmp` |
 
 Responses on the endpoint: `401` bad token, `422` malformed body, `409` unknown command id (so probing cannot
-grow memory), `204` accepted.
+grow memory), `204` accepted. The builds upload adds `413` (too large once inflated) and `429` (past
+`builds.maxServers` uploads for one command).
 
 ---
 

@@ -3,6 +3,7 @@ import { Announce } from "./commands/moderation/Announce.ts";
 import { Ban } from "./commands/moderation/Ban.ts";
 import { Banlog } from "./commands/moderation/Banlog.ts";
 import { Blocks } from "./commands/moderation/Blocks.ts";
+import { Builds } from "./commands/moderation/Builds.ts";
 import { Kick } from "./commands/moderation/Kick.ts";
 import { LogCommand } from "./commands/moderation/LogCommand.ts";
 import { Players } from "./commands/moderation/Players.ts";
@@ -33,6 +34,7 @@ export const Commands = [
 	Reminder,
 	Servers,
 	Players,
+	Builds,
 	Blocks,
 	Storage,
 	// Lua,
