@@ -59,3 +59,10 @@ export async function RefreshPlayer(userId: number): Promise<void> {
 	await PublishCommand(command).catch(() => {});
 	CloseCommand(command.id);
 }
+
+/** Broadcast so whichever server holds the player completes the achievement; a player in no server misses it */
+export async function GrantAchievement(userId: number, achievementId: string): Promise<void> {
+	const command = CreateCommand("grantAchievement", { userId, achievementId });
+	await PublishCommand(command).catch(() => {});
+	CloseCommand(command.id);
+}

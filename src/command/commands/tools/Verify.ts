@@ -1,6 +1,6 @@
 import { InteractionContextType } from "discord.js";
 import { NormalizeCode, RedeemCode } from "../../../helpers/AccountLinks.ts";
-import { GrantAtLeast, RefreshPlayer } from "../../../helpers/Grants.ts";
+import { GrantAchievement, GrantAtLeast, RefreshPlayer } from "../../../helpers/Grants.ts";
 import { EnsureRole, Perms } from "../../../helpers/Permissions.ts";
 import { LookupNames, UserError } from "../../../helpers/Roblox.ts";
 import { Command } from "../../Command.ts";
@@ -36,6 +36,7 @@ export const Verify = new Command({
 			);
 		});
 		await RefreshPlayer(robloxId);
+		await GrantAchievement(robloxId, "VERIFIED");
 
 		const role = await EnsureRole(guild, LUA_VERIFIED_ROLE);
 		const member = await guild.members.fetch(interaction.user.id).catch(() => null);
