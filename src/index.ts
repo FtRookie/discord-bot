@@ -1,6 +1,7 @@
 import { Client, Events, GatewayIntentBits, type Guild, type Message, MessageFlags, Partials } from "discord.js";
 import { Config, Env } from "./Config.ts";
 import { Commands } from "./command/Commands.ts";
+import { StartAccountLinks } from "./helpers/AccountLinks.ts";
 import { StartGameChannel, StartKafkaAcks } from "./helpers/AckServer.ts";
 import { StartBuildNotifications } from "./helpers/BuildNotifications.ts";
 import { SyncCommandPermissions } from "./helpers/CommandPerms.ts";
@@ -51,6 +52,7 @@ client.once(Events.ClientReady, async (c) => {
 	start("watchers", () => StartWatchers(client));
 	start("game channel", StartGameChannel);
 	start("Kafka acks", StartKafkaAcks);
+	start("account links", StartAccountLinks);
 	start("reminders", () => StartReminders(client));
 	start("build notifications", () => StartBuildNotifications(client));
 	start("honeypot", () => StartHoneypot(client));
@@ -85,7 +87,7 @@ client.on(Events.GuildCreate, async (guild) => {
 });
 
 // self-serve commands whose every use would only be noise in the log
-const UNLOGGED = new Set(["lua", "reminder"]);
+const UNLOGGED = new Set(["lua", "reminder", "verify"]);
 
 client.on(Events.InteractionCreate, async (interaction) => {
 	if (!interaction.isChatInputCommand()) return;

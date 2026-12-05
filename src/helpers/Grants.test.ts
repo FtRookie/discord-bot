@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Config } from "../Config.ts";
-import { GetBlockGrants, GrantBlock } from "./Grants.ts";
+import { GetBlockGrants, GrantAtLeast, GrantBlock } from "./Grants.ts";
 import { UserError } from "./Roblox.ts";
 
 type Call = { url: string; method: string; auth: string | null; body: unknown };
@@ -78,5 +78,24 @@ describe("grants go straight to the database", () => {
 		const err = await GetBlockGrants(1).catch((e: unknown) => e);
 		expect(err).toBeInstanceOf(UserError);
 		expect((err as Error).message).toContain("Could not reach the database");
+	});
+
+	test("GrantAtLeast raises a missing or 0 limit to 1", async () => {
+		for (const blocks of [{}, { luacircuit: 0 }]) {
+			calls = [];
+			respond(200, { playerID: "1", blocks });
+			await GrantAtLeast(1, "luacircuit", 1);
+			expect(calls.map((c) => c.method)).toEqual(["GET", "PUT"]);
+			expect(calls[1]?.body).toEqual({ limit: 1 });
+		}
+	});
+
+	test("GrantAtLeast leaves a limit of 1 or more alone", async () => {
+		for (const limit of [1, 2, 5]) {
+			calls = [];
+			respond(200, { playerID: "1", blocks: { luacircuit: limit } });
+			expect(await GrantAtLeast(1, "luacircuit", 1)).toEqual({ luacircuit: limit });
+			expect(calls.map((c) => c.method)).toEqual(["GET"]);
+		}
 	});
 });

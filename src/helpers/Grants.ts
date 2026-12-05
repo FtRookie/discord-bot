@@ -23,6 +23,13 @@ export async function GrantBlock(userId: number, blockId: string, limit?: number
 	return result.blocks;
 }
 
+/** Raise a player's limit for `blockId` to `min` when it is below; a higher limit is left as it is */
+export async function GrantAtLeast(userId: number, blockId: string, min: number): Promise<BlockLimits> {
+	const blocks = await GetBlockGrants(userId);
+	if ((blocks[blockId] ?? 0) >= min) return blocks;
+	return GrantBlock(userId, blockId, min);
+}
+
 export async function GetBlockGrants(userId: number): Promise<BlockLimits> {
 	return (await BackendRequest<LimitsResponse>("GET", `/player/${userId}/blocks`)).blocks;
 }

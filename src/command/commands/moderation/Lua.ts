@@ -1,12 +1,12 @@
 import { InteractionContextType } from "discord.js";
-import { GrantBlock, RefreshPlayer } from "../../../helpers/Grants.ts";
+import { GrantAtLeast, RefreshPlayer } from "../../../helpers/Grants.ts";
 import { EnsureRole, Perms } from "../../../helpers/Permissions.ts";
 import { ResolveUser, UserError } from "../../../helpers/Roblox.ts";
 import { Command, UserOption } from "../../Command.ts";
 
-const BLOCK_ID = "luacircuit";
-// held once claimed; both the re-run guard and the visibility deny key off it, so one role does both
-export const LUA_VERIFIED_ROLE = "Lua Verified";
+export const LUA_BLOCK_ID = "luacircuit";
+// held once claimed or linked; both the re-run guard and the visibility deny key off it, so one role does both
+export const LUA_VERIFIED_ROLE = "Verified";
 
 export const Lua = new Command({
 	name: "lua",
@@ -35,7 +35,7 @@ export const Lua = new Command({
 
 		const user = await ResolveUser(interaction.options.getString("user", true));
 		// verified only once the write landed, so a failed attempt stays retryable
-		await GrantBlock(user.id, BLOCK_ID, 1).catch((err: unknown) => {
+		await GrantAtLeast(user.id, LUA_BLOCK_ID, 1).catch((err: unknown) => {
 			if (!(err instanceof UserError)) throw err;
 			throw new UserError(`${err.message}\nNothing was claimed — you can run this again.`);
 		});

@@ -5,7 +5,6 @@ import { Banlog } from "./commands/moderation/Banlog.ts";
 import { Blocks } from "./commands/moderation/Blocks.ts";
 import { Kick } from "./commands/moderation/Kick.ts";
 import { LogCommand } from "./commands/moderation/LogCommand.ts";
-import { Lua } from "./commands/moderation/Lua.ts";
 import { Players } from "./commands/moderation/Players.ts";
 import { Servers } from "./commands/moderation/Servers.ts";
 import { Storage } from "./commands/moderation/Storage.ts";
@@ -17,6 +16,7 @@ import { Pixerialize } from "./commands/tools/Pixerialize.ts";
 import { Reminder } from "./commands/tools/Reminder.ts";
 import { Render } from "./commands/tools/Render.ts";
 import { Userid } from "./commands/tools/UserID.ts";
+import { Verify } from "./commands/tools/Verify.ts";
 
 export const Commands = [
 	Reaction,
@@ -35,6 +35,7 @@ export const Commands = [
 	Players,
 	Blocks,
 	Storage,
-	Lua,
+	// Lua,
+	Verify,
 	LogCommand,
 ] satisfies Command[];
