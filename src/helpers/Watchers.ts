@@ -19,21 +19,32 @@ let armedPublishAt = 0;
 export type PublishFlags = { announce: boolean; restart: boolean };
 const defaultFlags: PublishFlags = { announce: true, restart: true };
 
-export type PublishEvent = { version: number; placeId: number; flags: PublishFlags };
+/** What players see in-game before their server restarts, unless the publish names its own; the same as the game's */
+export const defaultRestartText = "A new update is live!";
 
-/** A game.publish message from `npm run publish`; announce and restart default to true when absent. */
+export type PublishEvent = { version: number; placeId: number; flags: PublishFlags; restartText: string };
+
+/**
+ * A game.publish message from `npm run publish`; announce and restart default to true when absent, and the
+ * restart warning to {@link defaultRestartText} when absent or blank.
+ */
 export function PublishFromKafka(envelope: KafkaEnvelope): PublishEvent | undefined {
 	const data = envelope.data as {
 		version?: unknown;
 		placeId?: unknown;
 		announce?: unknown;
 		restart?: unknown;
+		restartText?: unknown;
 	} | null;
 	if (typeof data?.version !== "number" || typeof data.placeId !== "number") return undefined;
 	return {
 		version: data.version,
 		placeId: data.placeId,
 		flags: { announce: data.announce !== false, restart: data.restart !== false },
+		restartText:
+			typeof data.restartText === "string" && data.restartText.trim() !== ""
+				? data.restartText
+				: defaultRestartText,
 	};
 }
 
@@ -88,13 +99,25 @@ export function StartWatchers(client: Client) {
 		}
 
 		kafkaPublishAt = Date.now();
-		onPublish(client, envelope.at, publish.flags, `npm run publish, version ${publish.version}`);
+		onPublish(
+			client,
+			envelope.at,
+			publish.flags,
+			`npm run publish, version ${publish.version}`,
+			publish.restartText,
+		);
 	});
 
 	void resumePendingRestart();
 }
 
-function onPublish(client: Client, publishedAt: number, flags: PublishFlags, source: string) {
+function onPublish(
+	client: Client,
+	publishedAt: number,
+	flags: PublishFlags,
+	source: string,
+	restartText = defaultRestartText,
+) {
 	// no announcement also closes a window a previous publish left open, so nothing is posted on the back of this one
 	armedUntil = flags.announce ? Date.now() + Config.armWindowMs : 0;
 	armedPublishAt = publishedAt;
@@ -108,7 +131,7 @@ function onPublish(client: Client, publishedAt: number, flags: PublishFlags, sou
 		flags.restart ? "Outdated servers get a warning, then a restart." : "No restart: the publish asked for none.",
 		...(flags.announce ? [] : ["No changelog announcement: the publish asked for none."]),
 	]);
-	if (flags.restart) void announceAndRestart(); // any publish rolls out to outdated servers, changelog entry or not
+	if (flags.restart) void announceAndRestart(restartText); // any publish rolls out to outdated servers, changelog entry or not
 	syncChangelog(client).catch((err) => console.error("[changelog] sync after publish failed:", err));
 }
 
@@ -215,7 +238,7 @@ let restartPending = false;
  * changelog entry or not. Skipped in test mode, which must never touch real servers, and never throws, so it
  * cannot disrupt the publish poll.
  */
-async function announceAndRestart() {
+async function announceAndRestart(text: string) {
 	if (Config.discord.testMode || restartPending) return;
 	restartPending = true;
 
@@ -223,7 +246,7 @@ async function announceAndRestart() {
 	// duration of its own — the game states the time left, so a replay to a late joiner stays accurate.
 	const command = CreateCommand("restart", {
 		ttl: Math.round(Config.restart.warnMs / 1000),
-		text: "A new update is live!",
+		text,
 	});
 
 	// the command enters the log at creation, so a total push failure still reaches servers on their next
@@ -236,7 +259,7 @@ async function announceAndRestart() {
 	}
 
 	const restartAt = Date.now() + Config.restart.warnMs;
-	writePending({ commandId: command.id, restartAt });
+	writePending({ commandId: command.id, restartAt, text });
 	void LogEvent("Restart scheduled", LogColor.System, [
 		`Players warned in-game; outdated servers restart ${When(restartAt, "R")}.`,
 	]);
@@ -307,7 +330,8 @@ async function reissueIfShort(commandId: string) {
 	await PublishCommand(command).catch((err) => console.error("[restart] reissue failed:", err));
 }
 
-type PendingRestart = { commandId: string; restartAt: number };
+// text is absent from one written before the warning text could change
+type PendingRestart = { commandId: string; restartAt: number; text?: string };
 
 function writePending(state: PendingRestart) {
 	try {
@@ -351,7 +375,7 @@ async function resumePendingRestart() {
 	// countdown means nothing to them — warn from scratch rather than restart into an unwarned shutdown
 	console.warn("[restart] pending restart was overdue — re-warning with a fresh window");
 	clearPending();
-	await announceAndRestart();
+	await announceAndRestart(state.text ?? defaultRestartText);
 }
 
 let etag: string | undefined;

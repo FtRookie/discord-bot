@@ -13,8 +13,9 @@ on Bun.
 - **Update announcer** — a game publish *arms* the bot; while armed, it posts an
   announcement built from the newest entry in a watched changelog file on
   GitHub, with a spoilered role ping, and warns then restarts outdated servers. `npm run publish` reports
-  each deploy to Kafka (`game.publish`), where `--no-announce` / `--no-restart` skip either part; a publish
-  that skips the script (Studio's File > Publish) is caught by polling Roblox and gets both.
+  each deploy to Kafka (`game.publish`), where `--no-announce` / `--no-restart` skip either part and
+  `--message "text"` replaces the in-game warning, "A new update is live!"; a publish that skips the script
+  (Studio's File > Publish) is caught by polling Roblox and gets both, with the usual warning.
 - **Slash commands**
   - `/render` — render a hex string as a pixel-grid PNG
   - `/pixerialize` — the inverse: downscale an image back to a hex string

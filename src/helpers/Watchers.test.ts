@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Config } from "../Config.ts";
-import { PollActs, PublishFromKafka, parseLatestEntry, SkipPublishEvent } from "./Watchers.ts";
+import { defaultRestartText, PollActs, PublishFromKafka, parseLatestEntry, SkipPublishEvent } from "./Watchers.ts";
 
 describe("the game.publish event and the Roblox poll act once per publish", () => {
 	const minute = 60_000;
@@ -34,12 +34,25 @@ describe("the game.publish event and the Roblox poll act once per publish", () =
 describe("a game.publish event", () => {
 	const envelope = (data: unknown) => ({ eventId: "e", topic: "game.publish", at: 0, data });
 
-	test("announces and restarts unless it says otherwise", () => {
+	test("announces and restarts with the usual warning unless it says otherwise", () => {
 		expect(PublishFromKafka(envelope({ version: 876, placeId: 1 }))).toEqual({
 			version: 876,
 			placeId: 1,
 			flags: { announce: true, restart: true },
+			restartText: defaultRestartText,
 		});
+	});
+
+	test("carries the restart warning the publish script was given, and falls back on a blank one", () => {
+		expect(PublishFromKafka(envelope({ version: 876, placeId: 1, restartText: "Hotfix!" }))?.restartText).toBe(
+			"Hotfix!",
+		);
+		expect(PublishFromKafka(envelope({ version: 876, placeId: 1, restartText: "  " }))?.restartText).toBe(
+			defaultRestartText,
+		);
+		expect(PublishFromKafka(envelope({ version: 876, placeId: 1, restartText: 5 }))?.restartText).toBe(
+			defaultRestartText,
+		);
 	});
 
 	test("carries the flags the publish script was given", () => {
