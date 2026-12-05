@@ -12,12 +12,12 @@ export type KafkaEnvelope<T = unknown> = {
 	data: T; // already checked by the client against the topic's schema
 };
 
-export const KafkaEnabled = (): boolean => token() !== undefined;
+export const kafkaEnabled = (): boolean => token() !== undefined;
 
 const headers = (key: string) => ({ Authorization: `Bearer ${key}`, "Content-Type": "application/json" });
 
 /** Throws unless the client accepted every message. */
-export async function KafkaPublish(messages: KafkaEnvelope[]): Promise<void> {
+export async function kafkaPublish(messages: KafkaEnvelope[]): Promise<void> {
 	const key = token();
 	if (!key) return;
 
@@ -48,7 +48,7 @@ async function readSince(key: string, topic: string, since: number): Promise<Kaf
  * Live over WebSocket; a reconnect reads back from shortly before the drop, so `onMessage` may see one twice.
  * `backfillMs` reads back that far on first connect too, for state that must survive a bot restart.
  */
-export function KafkaSubscribe(
+export function kafkaSubscribe(
 	topics: string[],
 	onMessage: (envelope: KafkaEnvelope) => void,
 	backfillMs?: number,

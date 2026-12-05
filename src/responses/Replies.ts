@@ -1,4 +1,4 @@
-import { KeywordStore } from "./KeywordStore.ts";
+import { keywordStore } from "./KeywordStore.ts";
 
 // case-insensitive substrings matched anywhere in a message → text reply
-export const Replies = KeywordStore("replies", "text");
+export const Replies = keywordStore("replies", "text");

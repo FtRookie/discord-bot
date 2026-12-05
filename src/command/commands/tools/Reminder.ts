@@ -1,7 +1,7 @@
 import { InteractionContextType } from "discord.js";
 import { Perms } from "../../../discord/Permissions.ts";
-import { AddReminder } from "../../../discord/Reminders.ts";
-import { ParseDurationSeconds } from "../../../util/Time.ts";
+import { addReminder } from "../../../discord/Reminders.ts";
+import { parseDurationSeconds } from "../../../util/Time.ts";
 import { Command } from "../../Command.ts";
 
 export const Reminder = new Command({
@@ -27,11 +27,11 @@ export const Reminder = new Command({
 		},
 	},
 	async execute(interaction) {
-		const seconds = ParseDurationSeconds(interaction.options.getString("in", true));
+		const seconds = parseDurationSeconds(interaction.options.getString("in", true));
 		const message = interaction.options.getString("message", true);
 		const fireAt = Date.now() + seconds * 1000;
 
-		AddReminder({ userId: interaction.user.id, channelId: interaction.channelId, message, fireAt });
+		addReminder({ userId: interaction.user.id, channelId: interaction.channelId, message, fireAt });
 
 		await interaction.editReply({
 			content: `⏰ Reminder set for <t:${Math.floor(fireAt / 1000)}:R> — I'll ping you here with:\n> ${message}`,

@@ -1,60 +1,68 @@
-import { CloseCommand } from "./Acks.ts";
-import { BackendRequest } from "./Backend.ts";
-import { CreateCommand, PublishCommand } from "./GameCommands.ts";
+import { closeCommand } from "./Acks.ts";
+import { backendRequest, PlayerNotFound } from "./Backend.ts";
+import { createCommand, publishCommand } from "./GameCommands.ts";
 
 export type BlockLimits = { readonly [blockId: string]: number };
 
 type LimitsResponse = { readonly playerID: string; readonly blocks: BlockLimits };
 
 /** Player online or not; omitted `limit` removes the override. Unknown block ids are stored as given */
-export async function GrantBlock(userId: number, blockId: string, limit?: number): Promise<BlockLimits> {
+export async function grantBlock(userId: number, blockId: string, limit?: number): Promise<BlockLimits> {
 	const path = `/player/${userId}/blocks/${encodeURIComponent(blockId)}`;
 	// DB holds it pending until the game pushes the row back carrying it, so no server's mirror can lose the write
 	const result =
 		limit === undefined
-			? await BackendRequest<LimitsResponse>("DELETE", path)
-			: await BackendRequest<LimitsResponse>("PUT", path, { limit });
+			? await backendRequest<LimitsResponse>("DELETE", path)
+			: await backendRequest<LimitsResponse>("PUT", path, { limit });
 	return result.blocks;
 }
 
-export async function GrantAtLeast(userId: number, blockId: string, min: number): Promise<BlockLimits> {
-	const blocks = await GetBlockGrants(userId);
+export async function grantAtLeast(userId: number, blockId: string, min: number): Promise<BlockLimits> {
+	const blocks = await getBlockGrants(userId);
 	if ((blocks[blockId] ?? 0) >= min) return blocks;
-	return GrantBlock(userId, blockId, min);
+	return grantBlock(userId, blockId, min);
 }
 
-export async function GetBlockGrants(userId: number): Promise<BlockLimits> {
-	return (await BackendRequest<LimitsResponse>("GET", `/player/${userId}/blocks`)).blocks;
+// a player who has never saved has no grants; a PUT creates their row
+const orNone =
+	<T>(none: T) =>
+	(err: unknown) => {
+		if (err instanceof PlayerNotFound) return none;
+		throw err;
+	};
+
+export async function getBlockGrants(userId: number): Promise<BlockLimits> {
+	return backendRequest<LimitsResponse>("GET", `/player/${userId}/blocks`).then((r) => r.blocks, orNone({}));
 }
 
 type StorageResponse = { readonly playerID: string; readonly storage: number };
 
 // `storage`: characters on top of the game's storage cap; 0 revokes. Held pending like a block grant
-export async function GrantStorage(userId: number, storage: number): Promise<number> {
+export async function grantStorage(userId: number, storage: number): Promise<number> {
 	const path = `/player/${userId}/storage`;
 	const result =
 		storage === 0
-			? await BackendRequest<StorageResponse>("DELETE", path)
-			: await BackendRequest<StorageResponse>("PUT", path, { storage });
+			? await backendRequest<StorageResponse>("DELETE", path)
+			: await backendRequest<StorageResponse>("PUT", path, { storage });
 	return result.storage;
 }
 
-export async function GetStorageGrant(userId: number): Promise<number> {
-	return (await BackendRequest<StorageResponse>("GET", `/player/${userId}/storage`)).storage;
+export async function getStorageGrant(userId: number): Promise<number> {
+	return backendRequest<StorageResponse>("GET", `/player/${userId}/storage`).then((r) => r.storage, orNone(0));
 }
 
 /** Whichever server holds the player pulls the change now rather than on their next join */
-export async function RefreshPlayer(userId: number): Promise<void> {
-	const command = CreateCommand("refreshPlayer", { userId });
-	await PublishCommand(command).catch(() => {}); // no ack wait: the catch-up poll delivers a failed push late
-	CloseCommand(command.id);
+export async function refreshPlayer(userId: number): Promise<void> {
+	const command = createCommand("refreshPlayer", { userId });
+	await publishCommand(command).catch(() => {}); // no ack wait: the catch-up poll delivers a failed push late
+	closeCommand(command.id);
 }
 
 // a player in no server misses it
-export async function GrantAchievement(userId: number, achievementId: string): Promise<void> {
-	const command = CreateCommand("grantAchievement", { userId, achievementId });
-	await PublishCommand(command).catch(() => {});
-	CloseCommand(command.id);
+export async function grantAchievement(userId: number, achievementId: string): Promise<void> {
+	const command = createCommand("grantAchievement", { userId, achievementId });
+	await publishCommand(command).catch(() => {});
+	closeCommand(command.id);
 }
 
 export const LUA_BLOCK_ID = "luacircuit";

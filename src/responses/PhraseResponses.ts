@@ -1,7 +1,7 @@
 import { Config } from "../Config.ts";
-import { db, GetState, ReplaceAll, SetState } from "../util/Database.ts";
+import { db, getState, replaceAll, setState } from "../util/Database.ts";
 import { RateWindow } from "../util/RateLimit.ts";
-import { CountMatches, MatchPreset } from "../util/StringMatch.ts";
+import { countMatches, MatchPreset } from "../util/StringMatch.ts";
 
 /** How a rule is triggered. A mention is not text, so no Match flags can express it. */
 export type PhraseTrigger = "phrase" | "mention";
@@ -53,7 +53,7 @@ const SELECT = COLUMNS.map((column) => (column === "count" ? `"${column}"` : col
 const isSet = (value: unknown) => value !== null && value !== undefined;
 
 // spread rather than assigned throughout: the consumers test `=== undefined`, which a null would slip past
-export const RowToRule = (row: Row): PhraseRule => ({
+export const rowToRule = (row: Row): PhraseRule => ({
 	kind: row.kind,
 	flags: row.flags,
 	terms: JSON.parse(row.terms) as string[],
@@ -68,10 +68,10 @@ export const RowToRule = (row: Row): PhraseRule => ({
 
 export const PhraseResponses: PhraseRule[] = (
 	db.query(`SELECT ${SELECT} FROM phrase_responses ORDER BY id`).all() as Row[]
-).map(RowToRule);
+).map(rowToRule);
 
 const save = () =>
-	ReplaceAll(
+	replaceAll(
 		"phrase_responses",
 		COLUMNS,
 		PhraseResponses.map((rule) => ({
@@ -88,27 +88,27 @@ const save = () =>
 		})),
 	);
 
-export function AddPhraseResponse(rule: PhraseRule) {
+export function addPhraseResponse(rule: PhraseRule) {
 	PhraseResponses.push(rule);
 	save();
 }
 
 // index is 1-based, as shown by /phrase-response list
-export function RemovePhraseResponse(index: number): PhraseRule | undefined {
+export function removePhraseResponse(index: number): PhraseRule | undefined {
 	if (index < 1 || index > PhraseResponses.length) return undefined;
 	const [removed] = PhraseResponses.splice(index - 1, 1);
 	save();
 	return removed;
 }
 
-export function MatchPhrase(message: string): PhraseRule | undefined {
+export function matchPhrase(message: string): PhraseRule | undefined {
 	return PhraseResponses.find(
-		(rule) => rule.kind !== "mention" && CountMatches(message, rule.terms, rule.flags) >= rule.count,
+		(rule) => rule.kind !== "mention" && countMatches(message, rule.terms, rule.flags) >= rule.count,
 	);
 }
 
 // deletable like any other rule, so may be gone
-export function MentionRule(): PhraseRule | undefined {
+export function mentionRule(): PhraseRule | undefined {
 	return PhraseResponses.find((rule) => rule.kind === "mention");
 }
 
@@ -116,7 +116,7 @@ export function MentionRule(): PhraseRule | undefined {
 const timeoutHits = new WeakMap<PhraseRule, RateWindow>();
 
 // records the trip, then reports whether it's past the per-minute rate
-export function ShouldTimeout(rule: PhraseRule, userId: string): boolean {
+export function shouldTimeout(rule: PhraseRule, userId: string): boolean {
 	if (rule.rate === undefined) return false;
 	const window = timeoutHits.get(rule) ?? new RateWindow(60_000);
 	timeoutHits.set(rule, window);
@@ -136,20 +136,20 @@ function cooldownWindow(rule: PhraseRule): RateWindow | undefined {
 }
 
 // query only, starts nothing
-export const OnCooldown = (rule: PhraseRule, userId: string): boolean =>
+export const onCooldown = (rule: PhraseRule, userId: string): boolean =>
 	(cooldownWindow(rule)?.peek(userId).count ?? 0) > 0;
 
 // only after an actual reply: clock runs from the last answer, so asking mid-cooldown doesn't delay the next
-export const StartCooldown = (rule: PhraseRule, userId: string): void => void cooldownWindow(rule)?.hit(userId);
+export const startCooldown = (rule: PhraseRule, userId: string): void => void cooldownWindow(rule)?.hit(userId);
 
 const GAME_LINK = "Game [here](https://www.roblox.com/games/86822363308738/Underengineered)";
 const SEEDED = "seeded-builtin-rules";
 
 // inserted once, then owned by the table; appended, so a rule added later can shadow them
-export function SeedBuiltinRules(): void {
-	if (GetState(SEEDED) !== undefined) return; // a deleted one stays deleted across restarts
+export function seedBuiltinRules(): void {
+	if (getState(SEEDED) !== undefined) return; // a deleted one stays deleted across restarts
 
-	AddPhraseResponse({
+	addPhraseResponse({
 		kind: "phrase",
 		flags: MatchPreset.stem,
 		terms: ["game", "where"],
@@ -157,7 +157,7 @@ export function SeedBuiltinRules(): void {
 		response: GAME_LINK,
 		cooldownMs: 60 * 60 * 1000, // asking twice in an hour is the same person, not a second person asking
 	});
-	AddPhraseResponse({
+	addPhraseResponse({
 		kind: "mention",
 		flags: 0,
 		terms: [],
@@ -168,6 +168,6 @@ export function SeedBuiltinRules(): void {
 		timeoutReason: "Spamming bot pings",
 	});
 
-	SetState(SEEDED, new Date().toISOString());
+	setState(SEEDED, new Date().toISOString());
 	console.log("[phrase] seeded the built-in game-link rules");
 }

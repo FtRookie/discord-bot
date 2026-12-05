@@ -16,7 +16,7 @@ function deleteIfSuccess(message: Message): void {
 	}
 }
 
-export function StartBuildNotifications(client: Client): void {
+export function startBuildNotifications(client: Client): void {
 	client.on(Events.MessageCreate, deleteIfSuccess);
 	void sweep(client); // a deploy restarts the bot, so its success message usually lands while the bot is down
 }

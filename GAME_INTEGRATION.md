@@ -196,7 +196,7 @@ MessagingService is explicitly best-effort. Three mechanisms compensate, in orde
 1. **Push** — normal path, ~1s.
 2. **Catch-up poll** — the game polls `GET /commands?since=<newest issuedAt it holds>` every 30s. The command
    is appended to the log **before** the push is attempted, so even a total push failure is delivered late
-   rather than lost — except a command a moderator is waiting on (`PublishAndCollect`): that one is withdrawn
+   rather than lost — except a command a moderator is waiting on (`publishAndCollect`): that one is withdrawn
    when no path took it, and the reply says it was not sent. The log is a delivery buffer, not a history: trimmed to 10 minutes.
 3. **Reissue** — halfway through the window the bot compares acknowledgements against the union of reported
    rosters and re-pushes **the same envelope** once if short.
@@ -242,10 +242,10 @@ publish poll re-seeds on boot, so it would never be re-detected.
 
 | File | Role |
 |---|---|
-| `src/game/Acks.ts` | The ack store, the `Outcome` scale + `Acted` / `TargetedVerdict`, `KnownServers()` union; `RecordAck` shared by `/ack` and `StartKafkaAcks` (`game.command_execution` over WebSocket) |
+| `src/game/Acks.ts` | The ack store, the `Outcome` scale + `acted` / `targetedVerdict`, `knownServers()` union; `recordAck` shared by `/ack` and `startKafkaAcks` (`game.command_execution` over WebSocket) |
 | `src/game/GameChannel.ts` | Elysia server: `POST /ack/:id` (token guard, schema), `/ack/:id/builds`, `GET /commands` catch-up |
 | `src/game/GameCommands.ts` | Command envelope (incl. `targetJobId`), id minting, the delivery log, `createCommand` / `publishCommand` (MessagingService, plus `bot.command` when `KAFKA_TOKEN` is set) |
-| `src/game/Kafka.ts` | Kafka client calls: `KafkaPublish`, `KafkaSubscribe` (WebSocket, reconnect, read-back of what arrived while it was down) |
+| `src/game/Kafka.ts` | Kafka client calls: `kafkaPublish`, `kafkaSubscribe` (WebSocket, reconnect, read-back of what arrived while it was down) |
 | `src/command/commands/moderation/Servers.ts` | `/servers` → `ping` probe, reporting confirmed-live and peer-attested separately |
 | `src/command/commands/moderation/Announce.ts` | `/announce` → `announce` command; `duration`→`ttl`, optional `target` jobId, broadcast vs targeted reply |
 | `src/commands/moderation/Kick.ts` | `/kick` → targeted `kick` command; reports the outcome via `targetedVerdict` |
@@ -256,9 +256,9 @@ publish poll re-seeds on boot, so it would never be re-detected.
 | `src/game/GameAlerts.ts` | Kafka `game.block_content.loud`, `game.server_stats` and `game.anticheat` → /log channel alerts: loud audio (per-player rate limited); servers past `Config.alerts` thresholds (on entry, escalated after 10 min, every 30 min while it lasts, and on recovery); the database down across servers; urgent anticheat kinds. Database down, urgent anticheat and escalated performance ping `alerts.pingUserId`, once per case per 10 min |
 | `src/game/Grants.ts` | `/blocks`, `/verify` → per-block limits written to the database (`Backend.ts`), then a `refreshPlayer` broadcast |
 | `src/game/Publish.ts` | Publish detection: `game.publish` from Kafka with its `announce`/`restart` flags and `restartText` warning; the Roblox poll as fallback, deferring to an event within 5 minutes |
-| `src/game/Restart.ts` | `restart` command → reissue check → `RestartServers()`, plus pending-restart persistence and boot resume |
+| `src/game/Restart.ts` | `restart` command → reissue check → `restartServers()`, plus pending-restart persistence and boot resume |
 | `src/discord/Changelog.ts` | The changelog post a publish arms, read from the game repo's update log on GitHub |
-| `src/game/OpenCloud.ts` | `PublishMessage` (1 KiB byte guard), `RestartServers`, moderation via Open Cloud |
+| `src/game/OpenCloud.ts` | `publishMessage` (1 KiB byte guard), `restartServers`, moderation via Open Cloud |
 | `src/game/RobloxUsers.ts` | Username ↔ user id lookups |
 | `src/Config.ts` | `ack` (bind, port, path, body cap), `kafka` (client address, timeouts, read-back margin), `restart` (warn window, state path), `probe` (liveness window) |
 | `discord-bot.service` | `EnvironmentFile`, `NoNewPrivileges`, `PrivateTmp` |

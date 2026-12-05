@@ -76,7 +76,7 @@ function regexBody(term: string, flags: number, wordScope: boolean): string {
 }
 
 /** Indices are into the ORIGINAL message: only length-preserving folds (Leet, case via regex flag) touch it. */
-export function Matches(message: string, term: string, flags: number): MatchResult {
+export function matches(message: string, term: string, flags: number): MatchResult {
 	const wordScope = (flags & (Match.Wildcard | Match.Prefix)) !== 0;
 	// stemming changes word lengths, so with Stem the reported indices are approximate — fine for counting,
 	// and Filter, which relies on exact spans, never sets it
@@ -106,6 +106,6 @@ export function Matches(message: string, term: string, flags: number): MatchResu
 	};
 }
 
-export function CountMatches(message: string, terms: string[], flags: number): number {
-	return terms.reduce((n, term) => n + (Matches(message, term, flags).hits > 0 ? 1 : 0), 0);
+export function countMatches(message: string, terms: string[], flags: number): number {
+	return terms.reduce((n, term) => n + (matches(message, term, flags).hits > 0 ? 1 : 0), 0);
 }

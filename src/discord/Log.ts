@@ -8,21 +8,21 @@ import {
 	MessageFlags,
 	type User,
 } from "discord.js";
-import { ClearState, GetState, SetState } from "../util/Database.ts";
+import { clearState, getState, setState } from "../util/Database.ts";
 
 const KEY = "log-channel";
 
-let channelId = GetState(KEY);
+let channelId = getState(KEY);
 let client: Client;
 
-export function LogChannel(): string | undefined {
+export function logChannel(): string | undefined {
 	return channelId;
 }
 
-export function SetLogChannel(id: string | undefined): void {
+export function setLogChannel(id: string | undefined): void {
 	channelId = id;
-	if (id) SetState(KEY, id);
-	else ClearState(KEY);
+	if (id) setState(KEY, id);
+	else clearState(KEY);
 }
 
 /** Embed color by how heavy the action was. */
@@ -39,9 +39,9 @@ export const LogColor = {
 } as const;
 
 /** Discord timestamp, rendered in each reader's timezone. */
-export const When = (ms: number, format: "f" | "R" = "f") => `<t:${Math.floor(ms / 1000)}:${format}>`;
+export const when = (ms: number, format: "f" | "R" = "f") => `<t:${Math.floor(ms / 1000)}:${format}>`;
 
-export const Who = (user: Pick<User, "id" | "tag">) => `<@${user.id}> (${user.tag}, ${user.id})`;
+export const who = (user: Pick<User, "id" | "tag">) => `<@${user.id}> (${user.tag}, ${user.id})`;
 
 export const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
@@ -65,7 +65,7 @@ export function buttons(authorId: string | undefined, jump?: string, jumpLabel =
  * Post to the /log channel. Never throws; failures go to the console.
  * `ping`: user id to notify, outside the embed since mentions inside one never notify.
  */
-export async function Log(
+export async function log(
 	embed: EmbedBuilder,
 	components: ActionRowBuilder<ButtonBuilder>[] = [],
 	ping?: string,
@@ -85,7 +85,7 @@ export async function Log(
 	}
 }
 
-export function StartLog(c: Client): void {
+export function startLog(c: Client): void {
 	client = c;
 	client.on(Events.InteractionCreate, async (interaction) => {
 		if (!interaction.isButton() || !interaction.customId.startsWith(USER_ID_BUTTON)) return;
@@ -103,7 +103,7 @@ export function StartLog(c: Client): void {
 }
 
 /** One-off event with no message behind it. `detail` follows as its own paragraph; `ping` as in Log. */
-export async function LogEvent(
+export async function logEvent(
 	title: string,
 	color: number,
 	lines: string[],
@@ -112,6 +112,6 @@ export async function LogEvent(
 ): Promise<void> {
 	const parts = [...lines];
 	if (detail) parts.push("", clip(detail, 1500), "");
-	parts.push(`**At** ${When(Date.now())}`);
-	await Log(new EmbedBuilder().setColor(color).setTitle(title).setDescription(parts.join("\n")), [], ping);
+	parts.push(`**At** ${when(Date.now())}`);
+	await log(new EmbedBuilder().setColor(color).setTitle(title).setDescription(parts.join("\n")), [], ping);
 }

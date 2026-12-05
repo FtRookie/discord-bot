@@ -1,18 +1,18 @@
-import { db, ReplaceAll } from "../util/Database.ts";
+import { db, replaceAll } from "../util/Database.ts";
 
 export type Keyword = { match: string; value: string };
 
-export type KeywordStore = {
+export type keywordStore = {
 	readonly items: Keyword[]; // scanned once per message; same array instance throughout, never reassigned
 	add(match: string, value: string): void;
 	remove(match: string): boolean;
 };
 
 // column: the value's SQLite name, which differs per table (emoji, text)
-export function KeywordStore(table: string, column: string): KeywordStore {
+export function keywordStore(table: string, column: string): keywordStore {
 	const items = db.query(`SELECT "match", "${column}" AS value FROM ${table} ORDER BY id`).all() as Keyword[];
 	const save = () =>
-		ReplaceAll(
+		replaceAll(
 			table,
 			["match", column],
 			items.map(({ match, value }) => ({ match, [column]: value })),

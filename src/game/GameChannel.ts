@@ -1,9 +1,9 @@
 import { timingSafeEqual } from "node:crypto";
 import { Elysia, t } from "elysia";
-import { Config, Env } from "../Config.ts";
-import { RecordAck } from "./Acks.ts";
-import { RecordBuilds } from "./builds/BuildUploads.ts";
-import { CommandsSince } from "./GameCommands.ts";
+import { Config, env } from "../Config.ts";
+import { recordAck } from "./Acks.ts";
+import { recordBuilds } from "./builds/BuildUploads.ts";
+import { commandsSince } from "./GameCommands.ts";
 
 const equals = (a: string, b: string) => {
 	const left = Buffer.from(a);
@@ -30,8 +30,8 @@ const AckBody = t.Object({
 });
 
 // ack-only: a leaked secret forges an acknowledgement, never triggers an action
-export function StartGameChannel() {
-	const expected = `Bearer ${Env("GAME_SHARED_SECRET")}`;
+export function startGameChannel() {
+	const expected = `Bearer ${env("GAME_SHARED_SECRET")}`;
 
 	new Elysia()
 		.onBeforeHandle(({ headers, set }) => {
@@ -43,7 +43,7 @@ export function StartGameChannel() {
 		.post(
 			`${Config.ack.path}/:id`,
 			({ params, body }) =>
-				RecordAck(params.id, body)
+				recordAck(params.id, body)
 					? new Response(null, { status: 204 })
 					: new Response("Unknown command", { status: 409 }),
 			{ params: t.Object({ id: t.String({ minLength: 1, maxLength: 64 }) }), body: AckBody },
@@ -55,7 +55,7 @@ export function StartGameChannel() {
 			async ({ params, query, headers, request }) => {
 				const body = new Uint8Array(await request.arrayBuffer());
 				const encoding = headers["content-encoding"] ?? null;
-				const { status, reason } = RecordBuilds(
+				const { status, reason } = recordBuilds(
 					params.id,
 					query.jobId,
 					query.part ?? 1,
@@ -77,7 +77,7 @@ export function StartGameChannel() {
 		)
 		// catch-up for whatever MessagingService dropped: servers poll with the newest issuedAt they hold, so
 		// a dropped push costs latency rather than a missed command
-		.get("/commands", ({ query }) => CommandsSince(Number(query.since ?? 0)), {
+		.get("/commands", ({ query }) => commandsSince(Number(query.since ?? 0)), {
 			query: t.Object({ since: t.Optional(t.String()) }),
 		})
 		.listen({

@@ -1,8 +1,8 @@
 import { InteractionContextType } from "discord.js";
 import { Perms } from "../../../discord/Permissions.ts";
-import { GetRestriction, UpdateRestriction } from "../../../game/OpenCloud.ts";
-import { ResolveUser } from "../../../game/RobloxUsers.ts";
-import { AuditTag, Command, UserOption } from "../../Command.ts";
+import { getRestriction, updateRestriction } from "../../../game/OpenCloud.ts";
+import { resolveUser } from "../../../game/RobloxUsers.ts";
+import { auditTag, Command, userOption } from "../../Command.ts";
 
 export const Unban = new Command({
 	name: "unban",
@@ -11,12 +11,12 @@ export const Unban = new Command({
 	contexts: InteractionContextType.Guild,
 	timeout: 15,
 	options: {
-		user: UserOption(),
+		user: userOption(),
 	},
 	async execute(interaction) {
 		await interaction.deferReply();
-		const user = await ResolveUser(interaction.options.getString("user", true));
-		const current = await GetRestriction(user.id);
+		const user = await resolveUser(interaction.options.getString("user", true));
+		const current = await getRestriction(user.id);
 		if (current?.gameJoinRestriction?.active !== true) {
 			await interaction.editReply({
 				content: `__${user.name}__ (${user.id}) is not currently banned`,
@@ -25,9 +25,9 @@ export const Unban = new Command({
 			return;
 		}
 		// the unban would otherwise be attributed only to the shared API key
-		await UpdateRestriction(user.id, {
+		await updateRestriction(user.id, {
 			active: false,
-			privateReason: `Unbanned by ${AuditTag(interaction)}`.slice(0, 1000),
+			privateReason: `Unbanned by ${auditTag(interaction)}`.slice(0, 1000),
 		});
 		await interaction.editReply({
 			content: `Unbanned __${user.name}__ (${user.id}).`,

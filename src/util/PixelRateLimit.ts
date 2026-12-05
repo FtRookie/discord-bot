@@ -6,7 +6,7 @@ import { RateWindow } from "./RateLimit.ts";
 const renders = new RateWindow(Config.pixel.windowMs);
 
 /** Throws past the per-minute allowance for the chosen mode. */
-export function PixelRateLimit(userId: string, visible: boolean): void {
+export function pixelRateLimit(userId: string, visible: boolean): void {
 	const key = `${userId}:${visible ? "visible" : "ephemeral"}`;
 	const max = visible ? Config.pixel.maxVisible : Config.pixel.maxEphemeral;
 	const { count, retryAfterMs } = renders.peek(key);

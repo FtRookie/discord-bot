@@ -1,10 +1,10 @@
 import { InteractionContextType } from "discord.js";
 import { Config } from "../../../Config.ts";
-import { Paginate } from "../../../discord/Paginate.ts";
+import { paginate } from "../../../discord/Paginate.ts";
 import { Perms } from "../../../discord/Permissions.ts";
 import type { CommandAck } from "../../../game/Acks.ts";
-import { KnownServers } from "../../../game/Acks.ts";
-import { CreateCommand, PublishAndCollect } from "../../../game/GameCommands.ts";
+import { knownServers } from "../../../game/Acks.ts";
+import { createCommand, publishAndCollect } from "../../../game/GameCommands.ts";
 import { Command } from "../../Command.ts";
 
 const SERVERS_PER_PAGE = 10; // a shorter list stays one button-less message, a longer one paginates
@@ -18,20 +18,20 @@ export const Servers = new Command({
 	async execute(interaction) {
 		// no unicast, and SERVERS can't be subscribed to from outside Roblox, so liveness is broadcast-and-
 		// collect. A fresh id each time makes the answers current by construction, unlike the roster they carry.
-		const command = CreateCommand("ping");
-		const acks = await PublishAndCollect(command, async (partial) => {
+		const command = createCommand("ping");
+		const acks = await publishAndCollect(command, async (partial) => {
 			// only the first page while answers are still arriving: the buttons belong to the settled list
 			const [page] = render(partial, false);
 			await interaction.editReply({ content: page ?? "", allowedMentions: { parse: [] } });
 		});
 
-		await Paginate(interaction, render(acks, true));
+		await paginate(interaction, render(acks, true));
 	},
 });
 
 function render(acks: CommandAck[], settled: boolean): string[] {
 	const answered = new Set(acks.map((ack) => ack.jobId));
-	const silent = [...KnownServers(acks)].filter((jobId) => !answered.has(jobId));
+	const silent = [...knownServers(acks)].filter((jobId) => !answered.has(jobId));
 	const liveHeading = settled
 		? `**${acks.length} live** — answered within ${Config.probe.windowMs / 1000}s`
 		: `**${acks.length} live** — still listening…`;

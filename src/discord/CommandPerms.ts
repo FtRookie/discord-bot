@@ -1,13 +1,13 @@
 import { ApplicationCommandPermissionType, type Guild } from "discord.js";
-import { Env } from "../Config.ts";
+import { env } from "../Config.ts";
 import type { Command } from "../command/Command.ts";
 import { Perms } from "./Permissions.ts";
-import { GetRefreshToken, SetRefreshToken } from "./RefreshToken.ts";
+import { getRefreshToken, setRefreshToken } from "./RefreshToken.ts";
 
 const TOKEN_URL = "https://discord.com/api/oauth2/token";
 
 async function accessToken(clientId: string): Promise<string | null> {
-	const refresh = GetRefreshToken();
+	const refresh = getRefreshToken();
 	if (!refresh) return null; // never authorized, so the bot skips setting command permissions
 
 	const res = await fetch(TOKEN_URL, {
@@ -15,10 +15,11 @@ async function accessToken(clientId: string): Promise<string | null> {
 		headers: { "content-type": "application/x-www-form-urlencoded" },
 		body: new URLSearchParams({
 			client_id: clientId,
-			client_secret: Env("DISCORD_CLIENT_SECRET"),
+			client_secret: env("DISCORD_CLIENT_SECRET"),
 			grant_type: "refresh_token",
 			refresh_token: refresh,
 		}),
+		signal: AbortSignal.timeout(20_000),
 	}).catch(() => null);
 
 	if (!res?.ok) {
@@ -27,12 +28,12 @@ async function accessToken(clientId: string): Promise<string | null> {
 	}
 	const data = (await res.json()) as { access_token: string; refresh_token: string };
 	// Discord rotates the refresh token per exchange and rejects the spent one (invalid_grant)
-	SetRefreshToken(data.refresh_token);
+	setRefreshToken(data.refresh_token);
 	return data.access_token;
 }
 
 // the overrides otherwise set by hand in Server Settings → Integrations; no-op until `bun run authorize`
-export async function SyncCommandPermissions(
+export async function syncCommandPermissions(
 	guild: Guild,
 	commands: Command[],
 	roleForBit: Map<number, string>,
@@ -49,7 +50,7 @@ export async function SyncCommandPermissions(
 		const commandId = idByName.get(command.data.name);
 		if (!commandId) continue;
 
-		// any one role of a multi-bit command sees it; Can() still enforces the full set, so visibility only
+		// any one role of a multi-bit command sees it; can() still enforces the full set, so visibility only
 		const permissions =
 			command.permissions === Perms.None
 				? []

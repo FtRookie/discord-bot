@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { db } from "../util/Database.ts";
-import { KeywordStore } from "./KeywordStore.ts";
+import { keywordStore } from "./KeywordStore.ts";
 
 // A table of its own, so the reactions and replies the bot is actually using are never touched.
 const TABLE = "keyword_store_test";
@@ -15,10 +15,10 @@ db.run(`DELETE FROM ${TABLE}`);
 
 afterAll(() => db.run(`DROP TABLE IF EXISTS ${TABLE}`));
 
-const store = KeywordStore(TABLE, "val");
+const store = keywordStore(TABLE, "val");
 const rows = () => db.query(`SELECT "match", val FROM ${TABLE} ORDER BY id`).all() as { match: string; val: string }[];
 
-describe("KeywordStore", () => {
+describe("keywordStore", () => {
 	test("add writes through to SQLite and lowercases the match", () => {
 		store.add("Hello", "👋");
 		expect(store.items).toEqual([{ match: "hello", value: "👋" }]);
@@ -51,6 +51,6 @@ describe("KeywordStore", () => {
 	});
 
 	test("a second store over the same table reads back what the first wrote", () => {
-		expect(KeywordStore(TABLE, "val").items).toEqual(store.items);
+		expect(keywordStore(TABLE, "val").items).toEqual(store.items);
 	});
 });

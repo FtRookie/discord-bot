@@ -13,10 +13,10 @@ import { Unban } from "./commands/moderation/Unban.ts";
 import { PhraseResponse } from "./commands/PhraseResponse.ts";
 import { Reaction } from "./commands/Reaction.ts";
 import { Reply } from "./commands/Reply.ts";
+import { Lookup } from "./commands/tools/Lookup.ts";
 import { Pixerialize } from "./commands/tools/Pixerialize.ts";
 import { Reminder } from "./commands/tools/Reminder.ts";
 import { Render } from "./commands/tools/Render.ts";
-import { Userid } from "./commands/tools/UserID.ts";
 import { Verify } from "./commands/tools/Verify.ts";
 
 export const Commands = [
@@ -30,7 +30,7 @@ export const Commands = [
 	Banlog,
 	Render,
 	Pixerialize,
-	Userid,
+	Lookup,
 	Reminder,
 	Servers,
 	Players,

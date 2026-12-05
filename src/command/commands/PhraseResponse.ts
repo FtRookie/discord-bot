@@ -1,9 +1,9 @@
 import { InteractionContextType, MessageFlags } from "discord.js";
 import { Perms } from "../../discord/Permissions.ts";
-import { AddPhraseResponse, PhraseResponses, RemovePhraseResponse } from "../../responses/PhraseResponses.ts";
+import { addPhraseResponse, PhraseResponses, removePhraseResponse } from "../../responses/PhraseResponses.ts";
 import { UserError } from "../../util/Errors.ts";
 import { Match, MatchPreset } from "../../util/StringMatch.ts";
-import { FormatDuration, ParseDurationSeconds } from "../../util/Time.ts";
+import { formatDuration, parseDurationSeconds } from "../../util/Time.ts";
 import { Command } from "../Command.ts";
 
 // the /phrase-response override string is one 1/0 per flag, left to right, in this order
@@ -16,10 +16,11 @@ const FLAG_ORDER = [
 	Match.Stretch,
 	Match.Stem,
 ];
-const toBinary = (flags: number) => FLAG_ORDER.map((bit) => (flags & bit ? "1" : "0")).join("");
+export const toBinary = (flags: number) => FLAG_ORDER.map((bit) => (flags & bit ? "1" : "0")).join("");
 
-function parseFlags(binary: string): number {
-	if (!/^[01]{1,6}$/.test(binary)) throw new UserError("Override must be 1–6 binary digits, e.g. `101000`.");
+export function parseFlags(binary: string): number {
+	if (!new RegExp(`^[01]{1,${FLAG_ORDER.length}}$`).test(binary))
+		throw new UserError(`Override must be 1–${FLAG_ORDER.length} binary digits, e.g. \`1010000\`.`);
 	let flags = 0;
 	[...binary].forEach((bit, i) => {
 		if (bit === "1") flags |= FLAG_ORDER[i] ?? 0;
@@ -133,7 +134,7 @@ export const PhraseResponse = new Command({
 			const timeout = interaction.options.getBoolean("timeout") ?? undefined;
 			const timeoutResponse = interaction.options.getString("timeout_response") ?? undefined;
 			const cooldownInput = interaction.options.getString("cooldown");
-			const cooldownMs = cooldownInput ? ParseDurationSeconds(cooldownInput) * 1000 : undefined;
+			const cooldownMs = cooldownInput ? parseDurationSeconds(cooldownInput) * 1000 : undefined;
 
 			// `timeout: false` asks for no punishment, which is already the case without a rate — nothing to
 			// reconcile, so it is allowed to stand on its own as a statement of intent.
@@ -145,7 +146,7 @@ export const PhraseResponse = new Command({
 				throw new UserError("`timeout_response` is never sent when `timeout` is off — drop one of them.");
 			}
 
-			AddPhraseResponse({
+			addPhraseResponse({
 				kind: "phrase",
 				flags,
 				terms,
@@ -160,9 +161,9 @@ export const PhraseResponse = new Command({
 			reply =
 				`Added — fires when **${count}** of \`${terms.join("`, `")}\` match (flags \`${toBinary(flags)}\`)` +
 				`${rate ? `, ${past} ${rate}/min` : ""}` +
-				`${cooldownMs ? `, then quiet for ${FormatDuration(`${cooldownMs / 1000}s`)} per user` : ""}.`;
+				`${cooldownMs ? `, then quiet for ${formatDuration(`${cooldownMs / 1000}s`)} per user` : ""}.`;
 		} else if (sub === "remove") {
-			const removed = RemovePhraseResponse(interaction.options.getInteger("index", true));
+			const removed = removePhraseResponse(interaction.options.getInteger("index", true));
 			reply = removed
 				? `Removed the response for \`${removed.terms.join("`, `")}\`.`
 				: "No phrase-response at that number.";
@@ -179,7 +180,7 @@ export const PhraseResponse = new Command({
 										: `timeout${r.timeoutResponse ? ` → "${r.timeoutResponse}"` : ""}`;
 								meta.push(`${r.rate}/min → ${past}`);
 							}
-							if (r.cooldownMs) meta.push(`${FormatDuration(`${r.cooldownMs / 1000}s`)} cooldown`);
+							if (r.cooldownMs) meta.push(`${formatDuration(`${r.cooldownMs / 1000}s`)} cooldown`);
 							const trigger = r.kind === "mention" ? "**@-mention**" : `\`${r.terms.join("`, `")}\``;
 							return `**${i + 1}.** [${meta.join(", ")}] ${trigger} → ${r.response}`;
 						})

@@ -1,7 +1,7 @@
 import { Reactions } from "../../responses/Reactions.ts";
-import { KeywordCommand } from "../KeywordCommand.ts";
+import { keywordCommand } from "../KeywordCommand.ts";
 
-export const Reaction = KeywordCommand({
+export const Reaction = keywordCommand({
 	name: "reaction",
 	noun: "reaction",
 	plural: "reactions",

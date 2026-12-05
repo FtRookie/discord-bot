@@ -1,8 +1,8 @@
 import { InteractionContextType } from "discord.js";
 import { Perms } from "../../../discord/Permissions.ts";
-import { GetStorageGrant, GrantStorage, RefreshPlayer } from "../../../game/Grants.ts";
-import { ResolveUser } from "../../../game/RobloxUsers.ts";
-import { Command, UserOption } from "../../Command.ts";
+import { getStorageGrant, grantStorage, refreshPlayer } from "../../../game/Grants.ts";
+import { resolveUser } from "../../../game/RobloxUsers.ts";
+import { Command, userOption } from "../../Command.ts";
 
 const MB = 1024 * 1024;
 const BASE_MB = 5; // the game's PLAYER_STORAGE_CAP; the grant is added on top
@@ -17,7 +17,7 @@ export const Storage = new Command({
 		grant: {
 			description: `Give a user extra storage on top of the ${BASE_MB} MB every player has`,
 			options: {
-				user: UserOption(),
+				user: userOption(),
 				mb: {
 					integer: { description: "Extra MB, replacing any earlier grant", required: true, min: 1, max: 50 },
 				},
@@ -25,21 +25,21 @@ export const Storage = new Command({
 		},
 		revoke: {
 			description: `Drop a user's grant, returning them to ${BASE_MB} MB`,
-			options: { user: UserOption() },
+			options: { user: userOption() },
 		},
 		show: {
 			description: "Show a user's storage grant",
-			options: { user: UserOption() },
+			options: { user: userOption() },
 		},
 	},
 	async execute(interaction) {
 		const sub = interaction.options.getSubcommand();
-		const user = await ResolveUser(interaction.options.getString("user", true));
+		const user = await resolveUser(interaction.options.getString("user", true));
 		const who = `__${user.name}__ (${user.id})`;
 		const total = (extra: number) => `${BASE_MB + extra / MB} MB in total`;
 
 		if (sub === "show") {
-			const extra = await GetStorageGrant(user.id);
+			const extra = await getStorageGrant(user.id);
 			const content = extra
 				? `${who} has **+${extra / MB} MB**, ${total(extra)}.`
 				: `${who} has no storage grant (${BASE_MB} MB).`;
@@ -48,8 +48,8 @@ export const Storage = new Command({
 		}
 
 		const extra = sub === "revoke" ? 0 : interaction.options.getInteger("mb", true) * MB;
-		await GrantStorage(user.id, extra);
-		await RefreshPlayer(user.id);
+		await grantStorage(user.id, extra);
+		await refreshPlayer(user.id);
 
 		const content = extra
 			? `**Granted** ${who} +${extra / MB} MB, ${total(extra)}. Applies in game within seconds, or when they next join.`

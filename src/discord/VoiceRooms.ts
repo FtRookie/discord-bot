@@ -89,7 +89,7 @@ async function voiceUpdate(before: VoiceState, after: VoiceState): Promise<void>
 		await joinedHub(after.member, after.channel);
 }
 
-export function StartVoiceRooms(client: Client): void {
+export function startVoiceRooms(client: Client): void {
 	// rooms emptied or deleted by hand while the bot was down
 	const rooms = db.query(`SELECT channelId FROM voice_rooms`).all() as { channelId: string }[];
 	const guild = client.guilds.cache.get(Config.discord.guildId);

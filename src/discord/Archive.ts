@@ -16,7 +16,7 @@ export const WINDOW = 30; // messages kept per channel
 // channel ID → its newest messages, oldest first. In memory only: a restart starts every window empty.
 const windows = new Map<string, Snapshot[]>();
 
-export function Snap(message: Message): Snapshot {
+export function snap(message: Message): Snapshot {
 	return {
 		id: message.id,
 		channelId: message.channelId,
@@ -28,7 +28,7 @@ export function Snap(message: Message): Snapshot {
 	};
 }
 
-export function Remember(snapshot: Snapshot): void {
+export function remember(snapshot: Snapshot): void {
 	const window = windows.get(snapshot.channelId) ?? [];
 	window.push(snapshot);
 	if (window.length > WINDOW) window.shift();
@@ -36,30 +36,30 @@ export function Remember(snapshot: Snapshot): void {
 }
 
 // so a later delete shows what the message last said
-export function Revise(snapshot: Snapshot): void {
+export function revise(snapshot: Snapshot): void {
 	const window = windows.get(snapshot.channelId);
 	const index = window?.findIndex((s) => s.id === snapshot.id) ?? -1;
 	if (window && index !== -1) window[index] = snapshot;
 }
 
-export function Forget(channelId: string, id: string): Snapshot | undefined {
+export function forget(channelId: string, id: string): Snapshot | undefined {
 	const window = windows.get(channelId);
 	const index = window?.findIndex((s) => s.id === id) ?? -1;
 	if (!window || index === -1) return undefined;
 	return window.splice(index, 1)[0];
 }
 
-export function Channels(): Iterable<string> {
+export function channels(): Iterable<string> {
 	return windows.keys();
 }
 
-export function Window(channelId: string): readonly Snapshot[] {
+export function window(channelId: string): readonly Snapshot[] {
 	return windows.get(channelId) ?? [];
 }
 
 // newestChecked: newest ID the fetch could cover; past it is unknown rather than missing, so left alone.
 // Snowflakes compared numerically: time-ordered, but not as strings of differing length.
-export function Missing(channelId: string, present: ReadonlySet<string>, newestChecked?: string): Snapshot[] {
+export function missing(channelId: string, present: ReadonlySet<string>, newestChecked?: string): Snapshot[] {
 	const limit = newestChecked === undefined ? undefined : BigInt(newestChecked);
-	return Window(channelId).filter((s) => !present.has(s.id) && (limit === undefined || BigInt(s.id) <= limit));
+	return window(channelId).filter((s) => !present.has(s.id) && (limit === undefined || BigInt(s.id) <= limit));
 }

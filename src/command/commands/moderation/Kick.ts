@@ -1,11 +1,11 @@
 import { InteractionContextType } from "discord.js";
 import { Config } from "../../../Config.ts";
 import { Perms } from "../../../discord/Permissions.ts";
-import { TargetedVerdict } from "../../../game/Acks.ts";
-import { CreateCommand, PublishAndCollect } from "../../../game/GameCommands.ts";
-import { ResolveUser } from "../../../game/RobloxUsers.ts";
-import { BlockedWord, Screen } from "../../../util/Filter.ts";
-import { Command, UserOption } from "../../Command.ts";
+import { targetedVerdict } from "../../../game/Acks.ts";
+import { createCommand, publishAndCollect } from "../../../game/GameCommands.ts";
+import { resolveUser } from "../../../game/RobloxUsers.ts";
+import { blockedWord, screen } from "../../../util/Filter.ts";
+import { Command, userOption } from "../../Command.ts";
 
 export const Kick = new Command({
 	name: "kick",
@@ -14,7 +14,7 @@ export const Kick = new Command({
 	contexts: InteractionContextType.Guild,
 	ephemeral: true,
 	options: {
-		user: UserOption(),
+		user: userOption(),
 		reason: {
 			string: {
 				description: "Shown to the kicked player (defaults to a generic message)",
@@ -24,15 +24,15 @@ export const Kick = new Command({
 	},
 	async execute(interaction) {
 		const reason = interaction.options.getString("reason")?.trim();
-		const hit = reason ? Screen(reason) : undefined;
-		if (hit) throw BlockedWord(hit, "the reason");
+		const hit = reason ? screen(reason) : undefined;
+		if (hit) throw blockedWord(hit, "the reason");
 
-		const user = await ResolveUser(interaction.options.getString("user", true));
+		const user = await resolveUser(interaction.options.getString("user", true));
 
 		// broadcast-and-collect: only one server can hold the player, but every server answers, so "offline"
 		// takes all of them reporting no such player — silence alone would equally mean a dropped delivery
-		const command = CreateCommand("kick", { userId: user.id, ...(reason ? { reason } : {}) });
-		const verdict = TargetedVerdict(await PublishAndCollect(command));
+		const command = createCommand("kick", { userId: user.id, ...(reason ? { reason } : {}) });
+		const verdict = targetedVerdict(await publishAndCollect(command));
 		const who = `__${user.name}__ (${user.id})`;
 
 		let content: string;

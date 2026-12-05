@@ -1,6 +1,6 @@
 import { gunzipSync } from "node:zlib";
 import { Config } from "../../Config.ts";
-import { type BuildsUpload, ParseBuildsUpload, type UploadedPlot } from "./BuildRender.ts";
+import { type BuildsUpload, parseBuildsUpload, type UploadedPlot } from "./BuildRender.ts";
 
 // The geometry half of a `builds` command. The command and its acknowledgement travel like every other (Kafka
 // and MessagingService out, `game.command_execution` and /ack back); the blocks are far past what a Kafka topic
@@ -17,21 +17,29 @@ export type ServerBuilds = BuildsUpload & { missing: number };
 // commandId → jobId → posts. Only ids a /builds issued are present, so an upload cannot grow this remotely.
 const uploads = new Map<string, Map<string, Received>>();
 const waiters = new Map<string, Waiter>();
+// commandId → the servers waitBuilds was asked for; from then on only their posts are taken
+const chosen = new Map<string, Set<string>>();
 
 const complete = (r: Received | undefined) => r !== undefined && r.parts.size === r.of;
 
 // call before publishing: an upload can arrive before the acknowledgement
-export function ExpectBuilds(id: string): void {
+export function expectBuilds(id: string): void {
 	uploads.set(id, new Map());
 }
 
-export function DropBuilds(id: string): void {
+// servers already holding an upload slot, to be chosen first: past the cap, any other was refused
+export function heldBuilds(id: string): Set<string> {
+	return new Set(uploads.get(id)?.keys());
+}
+
+export function dropBuilds(id: string): void {
 	uploads.delete(id);
+	chosen.delete(id);
 	waiters.get(id)?.done();
 	waiters.delete(id);
 }
 
-export function RecordBuilds(
+export function recordBuilds(
 	id: string,
 	jobId: string,
 	part: number,
@@ -41,7 +49,9 @@ export function RecordBuilds(
 ): { status: number; reason?: string } {
 	const servers = uploads.get(id);
 	if (!servers) return { status: 409, reason: "Unknown command" };
-	if (servers.size >= Config.builds.maxServers && !servers.has(jobId)) return { status: 429, reason: "Too many" };
+	const only = chosen.get(id);
+	if (only ? !only.has(jobId) : servers.size >= Config.builds.maxServers && !servers.has(jobId))
+		return { status: 429, reason: "Too many" };
 	if (!Number.isInteger(of) || of < 1 || of > MAX_PARTS || !Number.isInteger(part) || part < 1 || part > of)
 		return { status: 422, reason: "Bad part" };
 	const received = servers.get(jobId) ?? { of, parts: new Map() };
@@ -63,7 +73,7 @@ export function RecordBuilds(
 	} catch {
 		return { status: 422, reason: "Not JSON" };
 	}
-	const upload = ParseBuildsUpload(raw);
+	const upload = parseBuildsUpload(raw);
 	if (typeof upload === "string") return { status: 422, reason: upload };
 
 	received.parts.set(part, upload);
@@ -90,8 +100,10 @@ function merge(received: Received): ServerBuilds {
 	return { plots: [...plots.values()], truncated, missing: received.of - received.parts.size };
 }
 
-export async function WaitBuilds(id: string, jobIds: string[], timeoutMs: number): Promise<Map<string, ServerBuilds>> {
+export async function waitBuilds(id: string, jobIds: string[], timeoutMs: number): Promise<Map<string, ServerBuilds>> {
 	const servers = uploads.get(id) ?? new Map<string, Received>();
+	chosen.set(id, new Set(jobIds));
+	for (const jobId of servers.keys()) if (!chosen.get(id)?.has(jobId)) servers.delete(jobId);
 	if (!jobIds.every((j) => complete(servers.get(j)))) {
 		await new Promise<void>((resolve) => {
 			const timer = setTimeout(finish, timeoutMs);

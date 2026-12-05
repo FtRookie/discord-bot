@@ -5,7 +5,7 @@ import { join } from "node:path";
 // ordinary data. Repo root (gitignored), two levels up from src/discord/.
 const file = join(import.meta.dirname, "..", "..", "oauth.json");
 
-export function GetRefreshToken(): string | undefined {
+export function getRefreshToken(): string | undefined {
 	try {
 		return (JSON.parse(readFileSync(file, "utf8")) as { refresh_token: string }).refresh_token;
 	} catch {
@@ -13,7 +13,7 @@ export function GetRefreshToken(): string | undefined {
 	}
 }
 
-export function SetRefreshToken(token: string): void {
+export function setRefreshToken(token: string): void {
 	writeFileSync(file, `${JSON.stringify({ refresh_token: token }, null, 4)}\n`, { mode: 0o600 });
 	chmodSync(file, 0o600); // writeFileSync's mode applies only when it creates the file
 }

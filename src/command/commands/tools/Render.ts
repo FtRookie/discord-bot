@@ -1,9 +1,9 @@
 import { AttachmentBuilder, InteractionContextType, MessageFlags } from "discord.js";
 import { Config } from "../../../Config.ts";
-import { Can, Perms } from "../../../discord/Permissions.ts";
+import { can, Perms } from "../../../discord/Permissions.ts";
 import { UserError } from "../../../util/Errors.ts";
 import { Image } from "../../../util/Image.ts";
-import { PixelRateLimit } from "../../../util/PixelRateLimit.ts";
+import { pixelRateLimit } from "../../../util/PixelRateLimit.ts";
 import { Command } from "../../Command.ts";
 
 export const Render = new Command({
@@ -28,7 +28,7 @@ export const Render = new Command({
 	async execute(interaction) {
 		const { side, rgba } = parseGrid(interaction.options.getString("hex", true));
 		const share = interaction.options.getBoolean("share") ?? true;
-		if (!Can(interaction.user.id, Perms.Unlimited)) PixelRateLimit(interaction.user.id, share);
+		if (!can(interaction.user.id, Perms.Unlimited)) pixelRateLimit(interaction.user.id, share);
 
 		const scale = Math.max(1, Math.floor(Config.pixel.targetSize / side));
 		const { data, size } = Image.upscale(rgba, side, scale);

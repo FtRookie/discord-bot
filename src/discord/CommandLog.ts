@@ -4,7 +4,7 @@ import {
 	type CommandInteractionOption,
 	EmbedBuilder,
 } from "discord.js";
-import { buttons, clip, Log, LogChannel, LogColor, When } from "./Log.ts";
+import { buttons, clip, LogColor, log, logChannel, when } from "./Log.ts";
 
 // commands not listed here only read, and log gray
 const COMMAND_COLOR: Record<string, number> = {
@@ -76,8 +76,8 @@ async function replyText(interaction: ChatInputCommandInteraction): Promise<stri
 }
 
 // error: the message the user was shown when it threw, permission refusals included
-export async function LogCommandRun(interaction: ChatInputCommandInteraction, error?: string): Promise<void> {
-	if (!LogChannel()) return;
+export async function logCommandRun(interaction: ChatInputCommandInteraction, error?: string): Promise<void> {
+	if (!logChannel()) return;
 	const result = error ?? (await replyText(interaction));
 	const embed = new EmbedBuilder()
 		.setColor(error ? LogColor.Failed : commandColor(interaction))
@@ -91,8 +91,8 @@ export async function LogCommandRun(interaction: ChatInputCommandInteraction, er
 				error ? "**Error**" : "**Result**",
 				clip(result, 1500),
 				"",
-				`**Ran** ${When(interaction.createdTimestamp)}`,
+				`**Ran** ${when(interaction.createdTimestamp)}`,
 			].join("\n"),
 		);
-	await Log(embed, buttons(interaction.user.id));
+	await log(embed, buttons(interaction.user.id));
 }

@@ -1,8 +1,8 @@
 import { InteractionContextType } from "discord.js";
-import { EnsureRole, LUA_VERIFIED_ROLE, Perms } from "../../../discord/Permissions.ts";
-import { NormalizeCode, RedeemCode } from "../../../game/AccountLinks.ts";
-import { GrantAchievement, GrantAtLeast, LUA_BLOCK_ID, RefreshPlayer } from "../../../game/Grants.ts";
-import { LookupNames } from "../../../game/RobloxUsers.ts";
+import { ensureRole, LUA_VERIFIED_ROLE, Perms } from "../../../discord/Permissions.ts";
+import { normalizeCode, redeemCode } from "../../../game/AccountLinks.ts";
+import { grantAchievement, grantAtLeast, LUA_BLOCK_ID, refreshPlayer } from "../../../game/Grants.ts";
+import { lookupNames } from "../../../game/RobloxUsers.ts";
 import { UserError } from "../../../util/Errors.ts";
 import { Command } from "../../Command.ts";
 
@@ -19,30 +19,30 @@ export const Verify = new Command({
 		const guild = interaction.guild;
 		if (!guild) throw new UserError("Run this in the server, not in DMs.");
 
-		const code = NormalizeCode(interaction.options.getString("code", true));
+		const code = normalizeCode(interaction.options.getString("code", true));
 		if (!code)
 			throw new UserError("That isn't a code. It looks like `ABCD-1234`: type /verify in game chat to get one.");
 
-		const robloxId = RedeemCode(code, interaction.user.id);
+		const robloxId = redeemCode(code, interaction.user.id);
 		if (robloxId === undefined) {
 			throw new UserError("That code is unknown or expired. Type /verify in game chat for a new one.");
 		}
 
-		await GrantAtLeast(robloxId, LUA_BLOCK_ID, 1).catch((err: unknown) => {
+		await grantAtLeast(robloxId, LUA_BLOCK_ID, 1).catch((err: unknown) => {
 			if (!(err instanceof UserError)) throw err;
 			throw new UserError(
 				`Your account is linked, but the Lua Circuit could not be granted: ${err.message}\n` +
 					"Type /verify in game chat for a new code to try again.",
 			);
 		});
-		await RefreshPlayer(robloxId);
-		await GrantAchievement(robloxId, "VERIFIED");
+		await refreshPlayer(robloxId);
+		await grantAchievement(robloxId, "VERIFIED");
 
-		const role = await EnsureRole(guild, LUA_VERIFIED_ROLE);
+		const role = await ensureRole(guild, LUA_VERIFIED_ROLE);
 		const member = await guild.members.fetch(interaction.user.id).catch(() => null);
 		if (role && member) await member.roles.add(role.id).catch(() => {});
 
-		const name = (await LookupNames([robloxId]).catch(() => undefined))?.get(robloxId);
+		const name = (await lookupNames([robloxId]).catch(() => undefined))?.get(robloxId);
 		await interaction.editReply({
 			content: `**Linked** — your Discord account is now linked to __${name ?? "your Roblox account"}__ (${robloxId}), and it can place the Lua Circuit.`,
 			allowedMentions: { parse: [] },

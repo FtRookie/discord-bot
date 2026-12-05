@@ -2,10 +2,10 @@ import { InteractionContextType } from "discord.js";
 import { Config } from "../../../Config.ts";
 import { Perms } from "../../../discord/Permissions.ts";
 import type { CommandAck } from "../../../game/Acks.ts";
-import { TargetedVerdict } from "../../../game/Acks.ts";
-import { CreateCommand, PublishAndCollect } from "../../../game/GameCommands.ts";
+import { targetedVerdict } from "../../../game/Acks.ts";
+import { createCommand, publishAndCollect } from "../../../game/GameCommands.ts";
 import { UserError } from "../../../util/Errors.ts";
-import { BlockedWord, Screen } from "../../../util/Filter.ts";
+import { blockedWord, screen } from "../../../util/Filter.ts";
 import { Command } from "../../Command.ts";
 
 // capped, so a wide failure can't overflow Discord's message limit
@@ -56,10 +56,10 @@ export const Announce = new Command({
 		const ttl = interaction.options.getInteger("duration") ?? 60;
 		const target = interaction.options.getString("target") ?? undefined;
 
-		const hit = Screen(text);
-		if (hit) throw BlockedWord(hit, "your announcement");
+		const hit = screen(text);
+		if (hit) throw blockedWord(hit, "your announcement");
 
-		const acks = await PublishAndCollect(CreateCommand("announce", { text, display, ttl }, target));
+		const acks = await publishAndCollect(createCommand("announce", { text, display, ttl }, target));
 		const scope = `${display}, replays ${ttl}s`;
 		const response = target ? targetedReply(acks, target, scope) : broadcastReply(acks, scope, text);
 
@@ -83,7 +83,7 @@ function broadcastReply(acks: CommandAck[], scope: string, text: string): string
 }
 
 function targetedReply(acks: CommandAck[], target: string, scope: string): string {
-	const verdict = TargetedVerdict(acks);
+	const verdict = targetedVerdict(acks);
 	switch (verdict.kind) {
 		case "acted":
 			return verdict.outcome === "Success"

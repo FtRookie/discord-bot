@@ -2,12 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { Config } from "../Config.ts";
 import {
 	DatabaseTracker,
-	LoudFromKafka,
+	loudFromKafka,
 	PerformanceTracker,
 	PingGate,
-	Problems,
-	StatsFromKafka,
-	UrgentAnticheatFromKafka,
+	serverProblems,
+	statsFromKafka,
+	urgentAnticheatFromKafka,
 } from "./GameAlerts.ts";
 import type { KafkaEnvelope } from "./Kafka.ts";
 
@@ -21,7 +21,7 @@ const envelope = (topic: string, data: unknown): KafkaEnvelope => ({
 
 describe("loud audio", () => {
 	test("reads the sound, its asset id and the server", () => {
-		const alert = LoudFromKafka(
+		const alert = loudFromKafka(
 			envelope("game.block_content.loud", {
 				userId: 1,
 				block: "speaker",
@@ -43,26 +43,26 @@ describe("loud audio", () => {
 	});
 
 	test("a speaker turned down, or a malformed message, is not posted", () => {
-		expect(LoudFromKafka(envelope("t", { userId: 1, soundId: "1", volume: 0.01 }))).toBeUndefined();
-		expect(LoudFromKafka(envelope("t", { soundId: "1" }))).toBeUndefined();
-		expect(LoudFromKafka(envelope("t", null))).toBeUndefined();
+		expect(loudFromKafka(envelope("t", { userId: 1, soundId: "1", volume: 0.01 }))).toBeUndefined();
+		expect(loudFromKafka(envelope("t", { soundId: "1" }))).toBeUndefined();
+		expect(loudFromKafka(envelope("t", null))).toBeUndefined();
 	});
 });
 
 describe("server performance", () => {
 	const stats = (data: Record<string, unknown>) => {
-		const s = StatsFromKafka(envelope("game.server_stats", { uptimeMinutes: 30, ...data }));
+		const s = statsFromKafka(envelope("game.server_stats", { uptimeMinutes: 30, ...data }));
 		if (!s) throw new Error("unreadable");
 		return s;
 	};
 
 	test("a healthy server, or one still starting, has no problems", () => {
-		expect(Problems(stats({ highLoad: false, fpsLow1Percent: 55, memoryMb: 1500 }))).toEqual([]);
-		expect(Problems(stats({ uptimeMinutes: 1, highLoad: true, fpsLow1Percent: 2 }))).toEqual([]);
+		expect(serverProblems(stats({ highLoad: false, fpsLow1Percent: 55, memoryMb: 1500 }))).toEqual([]);
+		expect(serverProblems(stats({ uptimeMinutes: 1, highLoad: true, fpsLow1Percent: 2 }))).toEqual([]);
 	});
 
 	test("each threshold crossed is its own line", () => {
-		const problems = Problems(
+		const problems = serverProblems(
 			stats({ highLoad: true, physicsFpsMean: 30, fpsLow1Percent: 5, memoryMb: Config.alerts.memoryMb }),
 		);
 		expect(problems).toHaveLength(3);
@@ -129,15 +129,15 @@ describe("database", () => {
 describe("anticheat", () => {
 	test("only the urgent kinds are picked up", () => {
 		const event = (kind: string) => envelope("game.anticheat", { userId: 7, kind, details: "ran ban" });
-		expect(UrgentAnticheatFromKafka(event("admin_remote"))).toEqual({
+		expect(urgentAnticheatFromKafka(event("admin_remote"))).toEqual({
 			userId: 7,
 			kind: "admin_remote",
 			details: "ran ban",
 			count: undefined,
 			jobId: "job",
 		});
-		expect(UrgentAnticheatFromKafka(event("integrity"))?.kind).toBe("integrity");
-		expect(UrgentAnticheatFromKafka(event("remote_burst"))).toBeUndefined();
+		expect(urgentAnticheatFromKafka(event("integrity"))?.kind).toBe("integrity");
+		expect(urgentAnticheatFromKafka(event("remote_burst"))).toBeUndefined();
 	});
 });
 

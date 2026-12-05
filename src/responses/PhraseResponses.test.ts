@@ -3,16 +3,16 @@ import { PhraseResponse } from "../command/commands/PhraseResponse.ts";
 import { db } from "../util/Database.ts";
 import { MatchPreset } from "../util/StringMatch.ts";
 import {
-	AddPhraseResponse,
-	MatchPhrase,
-	MentionRule,
-	OnCooldown,
+	addPhraseResponse,
+	matchPhrase,
+	mentionRule,
+	onCooldown,
 	PhraseResponses,
 	type PhraseRule,
-	RemovePhraseResponse,
-	RowToRule,
-	ShouldTimeout,
-	StartCooldown,
+	removePhraseResponse,
+	rowToRule,
+	shouldTimeout,
+	startCooldown,
 } from "./PhraseResponses.ts";
 
 // This module owns one table and loads it at import, so the run has to give back whatever was already there.
@@ -20,15 +20,15 @@ const original = [...PhraseResponses];
 
 const clear = () => {
 	PhraseResponses.length = 0;
-	// AddPhraseResponse is the only exported write, so an empty table needs a write that ends empty
-	AddPhraseResponse({ flags: 0, terms: ["__test_placeholder__"], count: 1, response: "x" });
-	RemovePhraseResponse(1);
+	// addPhraseResponse is the only exported write, so an empty table needs a write that ends empty
+	addPhraseResponse({ flags: 0, terms: ["__test_placeholder__"], count: 1, response: "x" });
+	removePhraseResponse(1);
 };
 
 beforeAll(clear);
 afterAll(() => {
 	clear();
-	for (const rule of original) AddPhraseResponse(rule);
+	for (const rule of original) addPhraseResponse(rule);
 });
 
 const lastRow = () =>
@@ -38,38 +38,38 @@ const lastRow = () =>
 
 describe("phrase rules", () => {
 	test("a mention rule never matches on text, however its terms read", () => {
-		AddPhraseResponse({ kind: "mention", flags: 0, terms: [], count: 0, response: "ping" });
+		addPhraseResponse({ kind: "mention", flags: 0, terms: [], count: 0, response: "ping" });
 		// count 0 would make an empty term list match everything if the kind were not checked
-		expect(MatchPhrase("literally anything")).toBeUndefined();
-		expect(MatchPhrase("")).toBeUndefined();
-		expect(MentionRule()?.response).toBe("ping");
+		expect(matchPhrase("literally anything")).toBeUndefined();
+		expect(matchPhrase("")).toBeUndefined();
+		expect(mentionRule()?.response).toBe("ping");
 	});
 
-	test("a text rule is found by MatchPhrase and ignored by MentionRule", () => {
+	test("a text rule is found by matchPhrase and ignored by mentionRule", () => {
 		clear();
-		AddPhraseResponse({ flags: MatchPreset.stem, terms: ["game", "where"], count: 2, response: "link" });
-		expect(MatchPhrase("wheres the game")?.response).toBe("link");
-		expect(MatchPhrase("somewhere in the endgame")).toBeUndefined(); // whole-word, so neither substring fires
-		expect(MentionRule()).toBeUndefined();
+		addPhraseResponse({ flags: MatchPreset.stem, terms: ["game", "where"], count: 2, response: "link" });
+		expect(matchPhrase("wheres the game")?.response).toBe("link");
+		expect(matchPhrase("somewhere in the endgame")).toBeUndefined(); // whole-word, so neither substring fires
+		expect(mentionRule()).toBeUndefined();
 	});
 
 	test("a rule with no kind is treated as text, so rules written before mentions existed still fire", () => {
 		clear();
-		AddPhraseResponse({ flags: MatchPreset.soft, terms: ["hello"], count: 1, response: "hi" });
+		addPhraseResponse({ flags: MatchPreset.soft, terms: ["hello"], count: 1, response: "hi" });
 		expect(PhraseResponses[0]?.kind).toBeUndefined();
-		expect(MatchPhrase("well hello there")?.response).toBe("hi");
+		expect(matchPhrase("well hello there")?.response).toBe("hi");
 	});
 
 	test("the first matching rule wins, so a rule added later can shadow one seeded earlier", () => {
 		clear();
-		AddPhraseResponse({ flags: MatchPreset.soft, terms: ["game"], count: 1, response: "first" });
-		AddPhraseResponse({ flags: MatchPreset.soft, terms: ["game"], count: 1, response: "second" });
-		expect(MatchPhrase("the game")?.response).toBe("first");
+		addPhraseResponse({ flags: MatchPreset.soft, terms: ["game"], count: 1, response: "first" });
+		addPhraseResponse({ flags: MatchPreset.soft, terms: ["game"], count: 1, response: "second" });
+		expect(matchPhrase("the game")?.response).toBe("first");
 	});
 
 	test("kind, rate and both timeout fields survive a write to SQLite", () => {
 		clear();
-		AddPhraseResponse({
+		addPhraseResponse({
 			kind: "mention",
 			flags: 0,
 			terms: [],
@@ -89,7 +89,7 @@ describe("phrase rules", () => {
 
 	test("an omitted timeout message stores NULL rather than the string 'undefined'", () => {
 		clear();
-		AddPhraseResponse({ flags: 0, terms: ["a"], count: 1, response: "b", rate: 2 });
+		addPhraseResponse({ flags: 0, terms: ["a"], count: 1, response: "b", rate: 2 });
 		expect(lastRow()).toEqual({ kind: "phrase", rate: 2, timeout_response: null, timeout_reason: null });
 	});
 });
@@ -97,7 +97,7 @@ describe("phrase rules", () => {
 describe("the timeout switch", () => {
 	test("absent means punish, so a rule written before the switch existed is unchanged", () => {
 		clear();
-		AddPhraseResponse({ flags: 0, terms: ["a"], count: 1, response: "b", rate: 1 });
+		addPhraseResponse({ flags: 0, terms: ["a"], count: 1, response: "b", rate: 1 });
 		expect(PhraseResponses[0]?.timeout).toBeUndefined();
 		expect(db.query(`SELECT timeout FROM phrase_responses ORDER BY id DESC LIMIT 1`).get()).toEqual({
 			timeout: null,
@@ -106,18 +106,18 @@ describe("the timeout switch", () => {
 
 	test("false is written as 0 and true as 1", () => {
 		clear();
-		AddPhraseResponse({ flags: 0, terms: ["a"], count: 1, response: "b", rate: 1, timeout: false });
+		addPhraseResponse({ flags: 0, terms: ["a"], count: 1, response: "b", rate: 1, timeout: false });
 		expect(db.query(`SELECT timeout FROM phrase_responses ORDER BY id DESC LIMIT 1`).get()).toEqual({ timeout: 0 });
 		clear();
-		AddPhraseResponse({ flags: 0, terms: ["a"], count: 1, response: "b", rate: 1, timeout: true });
+		addPhraseResponse({ flags: 0, terms: ["a"], count: 1, response: "b", rate: 1, timeout: true });
 		expect(db.query(`SELECT timeout FROM phrase_responses ORDER BY id DESC LIMIT 1`).get()).toEqual({ timeout: 1 });
 	});
 });
 
-// AddPhraseResponse stores the object it's handed, so PhraseResponses after a write says nothing about a restart's load
-describe("RowToRule", () => {
-	const row = (over: Partial<Parameters<typeof RowToRule>[0]> = {}) =>
-		RowToRule({
+// addPhraseResponse stores the object it's handed, so PhraseResponses after a write says nothing about a restart's load
+describe("rowToRule", () => {
+	const row = (over: Partial<Parameters<typeof rowToRule>[0]> = {}) =>
+		rowToRule({
 			kind: "phrase",
 			flags: 0,
 			terms: '["a"]',
@@ -219,45 +219,45 @@ describe("cooldowns", () => {
 
 	test("a rule with no cooldown is never quiet", () => {
 		const r = rule();
-		expect(OnCooldown(r, "user")).toBe(false);
-		StartCooldown(r, "user");
-		expect(OnCooldown(r, "user")).toBe(false);
+		expect(onCooldown(r, "user")).toBe(false);
+		startCooldown(r, "user");
+		expect(onCooldown(r, "user")).toBe(false);
 	});
 
-	test("OnCooldown is a query — checking alone never starts the clock", () => {
+	test("onCooldown is a query — checking alone never starts the clock", () => {
 		const r = rule(3_600_000);
-		expect([1, 2, 3].map(() => OnCooldown(r, "user"))).toEqual([false, false, false]);
+		expect([1, 2, 3].map(() => onCooldown(r, "user"))).toEqual([false, false, false]);
 	});
 
 	test("answering starts it, and it holds for the full hour", () => {
 		try {
 			setSystemTime(new Date("2026-01-01T00:00:00Z"));
 			const r = rule(3_600_000);
-			expect(OnCooldown(r, "user")).toBe(false);
-			StartCooldown(r, "user");
+			expect(onCooldown(r, "user")).toBe(false);
+			startCooldown(r, "user");
 
-			expect(OnCooldown(r, "user")).toBe(true);
+			expect(onCooldown(r, "user")).toBe(true);
 			setSystemTime(new Date("2026-01-01T00:59:00Z"));
-			expect(OnCooldown(r, "user")).toBe(true);
+			expect(onCooldown(r, "user")).toBe(true);
 			setSystemTime(new Date("2026-01-01T01:00:01Z"));
-			expect(OnCooldown(r, "user")).toBe(false);
+			expect(onCooldown(r, "user")).toBe(false);
 		} finally {
 			setSystemTime();
 		}
 	});
 
-	// the reason StartCooldown is not called on the suppressed path
+	// the reason startCooldown is not called on the suppressed path
 	test("asking again mid-cooldown does not push the next answer further away", () => {
 		try {
 			setSystemTime(new Date("2026-01-01T00:00:00Z"));
 			const r = rule(3_600_000);
-			StartCooldown(r, "user");
+			startCooldown(r, "user");
 
 			setSystemTime(new Date("2026-01-01T00:30:00Z"));
-			expect(OnCooldown(r, "user")).toBe(true); // asks again, gets nothing, clock untouched
+			expect(onCooldown(r, "user")).toBe(true); // asks again, gets nothing, clock untouched
 
 			setSystemTime(new Date("2026-01-01T01:00:01Z"));
-			expect(OnCooldown(r, "user")).toBe(false); // still an hour from the answer, not from the retry
+			expect(onCooldown(r, "user")).toBe(false); // still an hour from the answer, not from the retry
 		} finally {
 			setSystemTime();
 		}
@@ -265,14 +265,14 @@ describe("cooldowns", () => {
 
 	test("cooldowns are per user, so one person asking does not mute the bot for everyone", () => {
 		const r = rule(3_600_000);
-		StartCooldown(r, "a");
-		expect(OnCooldown(r, "a")).toBe(true);
-		expect(OnCooldown(r, "b")).toBe(false);
+		startCooldown(r, "a");
+		expect(onCooldown(r, "a")).toBe(true);
+		expect(onCooldown(r, "b")).toBe(false);
 	});
 
 	test("cooldownMs survives a write to SQLite", () => {
 		clear();
-		AddPhraseResponse({ flags: 0, terms: ["a"], count: 1, response: "b", cooldownMs: 3_600_000 });
+		addPhraseResponse({ flags: 0, terms: ["a"], count: 1, response: "b", cooldownMs: 3_600_000 });
 		expect(PhraseResponses[0]?.cooldownMs).toBe(3_600_000);
 		expect(db.query(`SELECT cooldown_ms FROM phrase_responses ORDER BY id DESC LIMIT 1`).get()).toEqual({
 			cooldown_ms: 3_600_000,
@@ -280,32 +280,32 @@ describe("cooldowns", () => {
 	});
 });
 
-describe("ShouldTimeout", () => {
+describe("shouldTimeout", () => {
 	const rule = (rate?: number): PhraseRule => ({ flags: 0, terms: ["x"], count: 1, response: "y", rate });
 
 	test("a rule without a rate never times anyone out", () => {
 		const r = rule();
-		expect([1, 2, 3, 4, 5].map(() => ShouldTimeout(r, "user"))).toEqual([false, false, false, false, false]);
+		expect([1, 2, 3, 4, 5].map(() => shouldTimeout(r, "user"))).toEqual([false, false, false, false, false]);
 	});
 
 	test("a rate of 3 admits three hits a minute and trips on the fourth", () => {
 		const r = rule(3);
-		expect([1, 2, 3, 4].map(() => ShouldTimeout(r, "user"))).toEqual([false, false, false, true]);
+		expect([1, 2, 3, 4].map(() => shouldTimeout(r, "user"))).toEqual([false, false, false, true]);
 	});
 
 	test("windows are per user, so one spammer cannot time out anyone else", () => {
 		const r = rule(1);
-		expect(ShouldTimeout(r, "a")).toBe(false);
-		expect(ShouldTimeout(r, "b")).toBe(false);
-		expect(ShouldTimeout(r, "a")).toBe(true);
-		expect(ShouldTimeout(r, "b")).toBe(true);
+		expect(shouldTimeout(r, "a")).toBe(false);
+		expect(shouldTimeout(r, "b")).toBe(false);
+		expect(shouldTimeout(r, "a")).toBe(true);
+		expect(shouldTimeout(r, "b")).toBe(true);
 	});
 
 	test("windows are per rule, so two rules do not share one budget", () => {
 		const first = rule(1);
 		const second = rule(1);
-		expect(ShouldTimeout(first, "user")).toBe(false);
-		expect(ShouldTimeout(second, "user")).toBe(false);
-		expect(ShouldTimeout(first, "user")).toBe(true);
+		expect(shouldTimeout(first, "user")).toBe(false);
+		expect(shouldTimeout(second, "user")).toBe(false);
+		expect(shouldTimeout(first, "user")).toBe(true);
 	});
 });

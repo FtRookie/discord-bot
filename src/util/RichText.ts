@@ -13,7 +13,7 @@ function decodeEntities(text: string): string {
 		.replace(/&amp;/g, "&"); // last, so "&amp;lt;" stays "&lt;"
 }
 
-export function RichTextToMarkdown(input: string): string {
+export function richTextToMarkdown(input: string): string {
 	return decodeEntities(
 		// after the tag rewrites, so a literal "&lt;" isn't read as a tag
 		input

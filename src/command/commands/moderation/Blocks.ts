@@ -1,8 +1,8 @@
 import { InteractionContextType } from "discord.js";
 import { Perms } from "../../../discord/Permissions.ts";
-import { GetBlockGrants, GrantBlock, RefreshPlayer } from "../../../game/Grants.ts";
-import { ResolveUser } from "../../../game/RobloxUsers.ts";
-import { Command, UserOption } from "../../Command.ts";
+import { getBlockGrants, grantBlock, refreshPlayer } from "../../../game/Grants.ts";
+import { resolveUser } from "../../../game/RobloxUsers.ts";
+import { Command, userOption } from "../../Command.ts";
 
 export const Blocks = new Command({
 	name: "blocks",
@@ -14,7 +14,7 @@ export const Blocks = new Command({
 		grant: {
 			description: "Give a user a per-player limit for a block",
 			options: {
-				user: UserOption(),
+				user: userOption(),
 				blockid: {
 					string: {
 						description: "Block id, e.g. luacircuit",
@@ -35,7 +35,7 @@ export const Blocks = new Command({
 		remove: {
 			description: "Drop a user's override, returning the block to its global limit",
 			options: {
-				user: UserOption(),
+				user: userOption(),
 				blockid: {
 					string: {
 						description: "Block id, e.g. luacircuit",
@@ -47,16 +47,16 @@ export const Blocks = new Command({
 		},
 		list: {
 			description: "Show every per-player limit a user holds",
-			options: { user: UserOption() },
+			options: { user: userOption() },
 		},
 	},
 	async execute(interaction) {
 		const sub = interaction.options.getSubcommand();
-		const user = await ResolveUser(interaction.options.getString("user", true));
+		const user = await resolveUser(interaction.options.getString("user", true));
 		const who = `__${user.name}__ (${user.id})`;
 
 		if (sub === "list") {
-			const grants = Object.entries(await GetBlockGrants(user.id));
+			const grants = Object.entries(await getBlockGrants(user.id));
 			const content = grants.length
 				? `${who} holds:\n${grants.map(([id, limit]) => `- \`${id}\` ×${limit}`).join("\n")}`
 				: `${who} holds no per-player limits.`;
@@ -69,8 +69,8 @@ export const Blocks = new Command({
 		// like an explicit grant to anything checking for the id
 		const limit = sub === "remove" ? undefined : interaction.options.getInteger("limit", true);
 
-		await GrantBlock(user.id, blockId, limit);
-		await RefreshPlayer(user.id);
+		await grantBlock(user.id, blockId, limit);
+		await refreshPlayer(user.id);
 
 		const content =
 			limit === undefined

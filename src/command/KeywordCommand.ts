@@ -1,16 +1,16 @@
 import { InteractionContextType, MessageFlags } from "discord.js";
 import { Perms } from "../discord/Permissions.ts";
-import type { Keyword, KeywordStore } from "../responses/KeywordStore.ts";
+import type { Keyword, keywordStore } from "../responses/KeywordStore.ts";
 import { Command } from "./Command.ts";
 
 /** /reaction and /reply: add, remove and list a keyword binding over a store. */
-export function KeywordCommand(args: {
+export function keywordCommand(args: {
 	name: string;
 	noun: string;
 	plural: string; // "replies", not "replys"
 	description: string;
 	addDescription: string;
-	store: KeywordStore;
+	store: keywordStore;
 	value: { name: string; description: string; maxLength?: number };
 	added: (match: string, value: string) => string; // confirmation for a new binding
 	format: (entry: Keyword) => string; // rendering in the list

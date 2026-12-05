@@ -1,9 +1,9 @@
 import { type Client, EmbedBuilder, Events, type Message } from "discord.js";
 import { Config } from "../Config.ts";
 import { db } from "../util/Database.ts";
-import { Log, LogColor, When, Who } from "./Log.ts";
-import { SweepAll } from "./MessageLog.ts";
-import { PermsOf } from "./Permissions.ts";
+import { LogColor, log, when, who } from "./Log.ts";
+import { sweepAll } from "./MessageLog.ts";
+import { permsOf } from "./Permissions.ts";
 
 let client: Client;
 
@@ -16,7 +16,7 @@ type PendingUnban = { userId: string; guildId: string; unbanAt: number };
 async function trap(message: Message): Promise<void> {
 	if (message.channelId !== Config.honeypot.channelId) return;
 	if (message.author.bot || message.system || !message.inGuild()) return;
-	if (PermsOf(message.author.id) !== 0) return; // staff exempt, so testing never costs anyone membership
+	if (permsOf(message.author.id) !== 0) return; // staff exempt, so testing never costs anyone membership
 
 	const { author, guild } = message;
 	if (banning.has(author.id)) return;
@@ -30,11 +30,11 @@ async function trap(message: Message): Promise<void> {
 					"Ban Members",
 			);
 			await message.delete().catch(() => {});
-			await Log(
+			await log(
 				new EmbedBuilder()
 					.setColor(LogColor.Failed)
 					.setTitle("Honeypot: could not ban")
-					.setDescription(`${Who(author)} posted in <#${message.channelId}> but outranks the bot.`)
+					.setDescription(`${who(author)} posted in <#${message.channelId}> but outranks the bot.`)
 					.addFields({ name: "Message", value: message.content.slice(0, 1024) || "*no text*" }),
 			);
 			return;
@@ -54,16 +54,16 @@ async function trap(message: Message): Promise<void> {
 		);
 		schedule(pending);
 		// the ban's purge may not send a delete event per message, so check every archived channel directly
-		setTimeout(() => void SweepAll(), 5000);
+		setTimeout(() => void sweepAll(), 5000);
 		console.log(`[honeypot] banned ${author.tag} (${author.id}) until ${new Date(pending.unbanAt).toISOString()}`);
-		await Log(
+		await log(
 			new EmbedBuilder()
 				.setColor(LogColor.Ban)
 				.setTitle("Honeypot ban")
 				.addFields(
-					{ name: "User", value: Who(author) },
-					{ name: "Banned", value: When(Date.now()), inline: true },
-					{ name: "Unban", value: When(pending.unbanAt), inline: true },
+					{ name: "User", value: who(author) },
+					{ name: "Banned", value: when(Date.now()), inline: true },
+					{ name: "Unban", value: when(pending.unbanAt), inline: true },
 					{ name: "Message", value: message.content.slice(0, 1024) || "*no text*" },
 				),
 		);
@@ -91,7 +91,7 @@ async function unban(pending: PendingUnban): Promise<void> {
 		const guild = await client.guilds.fetch(pending.guildId);
 		await guild.bans.remove(pending.userId, "Honeypot ban expired");
 		console.log(`[honeypot] unbanned ${pending.userId}`);
-		await Log(
+		await log(
 			new EmbedBuilder()
 				.setColor(LogColor.Lift)
 				.setTitle("Honeypot unban")
@@ -102,7 +102,7 @@ async function unban(pending: PendingUnban): Promise<void> {
 	}
 }
 
-export function StartHoneypot(c: Client): void {
+export function startHoneypot(c: Client): void {
 	client = c;
 	const pending = db.query(`SELECT userId, guildId, unbanAt FROM honeypot_bans`).all() as PendingUnban[];
 	for (const p of pending) schedule(p); // ones due while the bot was down fire immediately

@@ -5,11 +5,11 @@ import { imageSize } from "image-size";
 import * as ipaddr from "ipaddr.js";
 import { Jimp } from "jimp";
 import { Config } from "../../../Config.ts";
-import { Can, Perms } from "../../../discord/Permissions.ts";
+import { can, Perms } from "../../../discord/Permissions.ts";
 import { UserError } from "../../../util/Errors.ts";
 import { Image } from "../../../util/Image.ts";
-import { PixelRateLimit } from "../../../util/PixelRateLimit.ts";
-import { WarpRequest, type WarpResponse, WarpTooLarge, WarpUnavailable } from "../../../util/Warp.ts";
+import { pixelRateLimit } from "../../../util/PixelRateLimit.ts";
+import { type WarpResponse, WarpTooLarge, WarpUnavailable, warpRequest } from "../../../util/Warp.ts";
 import { Command } from "../../Command.ts";
 
 export const Pixerialize = new Command({
@@ -40,7 +40,7 @@ export const Pixerialize = new Command({
 		},
 	},
 	async execute(interaction) {
-		if (!Can(interaction.user.id, Perms.Unlimited)) PixelRateLimit(interaction.user.id, false);
+		if (!can(interaction.user.id, Perms.Unlimited)) pixelRateLimit(interaction.user.id, false);
 
 		const attachment = interaction.options.getAttachment("image");
 		const link = interaction.options.getString("url");
@@ -144,7 +144,7 @@ const UNREACHABLE = "Couldn't fetch that link — it timed out, was unreachable,
 async function requestOnce(url: URL): Promise<WarpResponse> {
 	const hostname = url.hostname.replace(/^\[(.*)\]$/, "$1"); // IPv6 literals keep their brackets in URL
 	try {
-		return await WarpRequest(url, await resolvePublic(hostname), { signal: AbortSignal.timeout(10_000) });
+		return await warpRequest(url, await resolvePublic(hostname), { signal: AbortSignal.timeout(10_000) });
 	} catch (err) {
 		if (err instanceof WarpUnavailable) throw err; // logged, generic reply; not blamed on the user's link
 		throw new UserError(UNREACHABLE);

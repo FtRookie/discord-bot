@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Client } from "discord.js";
-import { db, ReplaceAll } from "../util/Database.ts";
+import { db, replaceAll } from "../util/Database.ts";
 
 export type Reminder = { id: string; userId: string; channelId: string; message: string; fireAt: number };
 
@@ -12,14 +12,14 @@ let reminders: Reminder[] = db
 	.all() as Reminder[];
 let client: Client;
 
-const save = () => ReplaceAll("reminders", ["id", "userId", "channelId", "message", "fireAt"], reminders);
+const save = () => replaceAll("reminders", ["id", "userId", "channelId", "message", "fireAt"], reminders);
 
-export function StartReminders(c: Client) {
+export function startReminders(c: Client) {
 	client = c;
 	for (const reminder of reminders) schedule(reminder); // ones due while the bot was down fire immediately
 }
 
-export function AddReminder(input: Omit<Reminder, "id">): Reminder {
+export function addReminder(input: Omit<Reminder, "id">): Reminder {
 	const reminder: Reminder = { id: randomUUID(), ...input };
 	reminders.push(reminder);
 	save();

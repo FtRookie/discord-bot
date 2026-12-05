@@ -1,7 +1,7 @@
 import type { Client } from "discord.js";
-import { Config, Env } from "../Config.ts";
-import { RichTextToMarkdown } from "../util/RichText.ts";
-import { LogColor, LogEvent } from "./Log.ts";
+import { Config, env } from "../Config.ts";
+import { richTextToMarkdown } from "../util/RichText.ts";
+import { LogColor, logEvent } from "./Log.ts";
 
 // A publish opens a window in which the newest changelog entry may be posted, provided its date is within a
 // day of the publish (timezone tolerance). Posting it, or finding it already posted, closes the window early.
@@ -13,7 +13,7 @@ let syncing = false;
 let lastSynced: string | undefined;
 let lastHoldLog: string | undefined;
 
-export function ArmChangelog(announce: boolean, publishedAt: number) {
+export function armChangelog(announce: boolean, publishedAt: number) {
 	armedUntil = announce ? Date.now() + Config.github.armWindowMs : 0;
 	armedPublishAt = publishedAt;
 	lastSynced = undefined;
@@ -47,7 +47,7 @@ export async function syncChangelog(client: Client) {
 			if (existing.content !== message) {
 				await withTimeout(existing.edit({ content: message, allowedMentions }), 30_000, "edit");
 				console.log(`[changelog] edited: ${heading}`);
-				void LogEvent(
+				void logEvent(
 					"Update announcement edited",
 					LogColor.System,
 					[`In <#${channelId}>`],
@@ -74,7 +74,7 @@ export async function syncChangelog(client: Client) {
 		armedUntil = 0; // closed only once the send has succeeded
 		lastSynced = message;
 		console.log(`[changelog] announced: ${heading}`);
-		void LogEvent("Update announced", LogColor.System, [`In <#${channelId}>`], heading ?? message);
+		void logEvent("Update announced", LogColor.System, [`In <#${channelId}>`], heading ?? message);
 	} finally {
 		syncing = false;
 	}
@@ -88,10 +88,11 @@ async function fetchLatestAnnouncement(): Promise<{ message: string; date: strin
 	const { owner, repo, filePath } = Config.github;
 	const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${filePath}`, {
 		headers: {
-			Authorization: `Bearer ${Env("GITHUB_TOKEN")}`,
+			Authorization: `Bearer ${env("GITHUB_TOKEN")}`,
 			Accept: "application/vnd.github.raw+json",
 			...(etag ? { "If-None-Match": etag } : {}),
 		},
+		signal: AbortSignal.timeout(20_000), // a hung request would hold the syncing guard and stop every later poll
 	});
 	if (res.status === 304) return cached;
 	if (!res.ok) throw new Error(`GitHub API responded ${res.status}`);
@@ -152,10 +153,10 @@ export function parseLatestEntry(source: string): UpdateEntry | null {
 	const contentMatch = entry.match(/\bContent:\s*`([^`]*)`/);
 	if (!dateMatch || !contentMatch) return null;
 
-	const header = RichTextToMarkdown((first[1] ?? first[2] ?? "").replace(/\\(.)/g, "$1")).trim();
+	const header = richTextToMarkdown((first[1] ?? first[2] ?? "").replace(/\\(.)/g, "$1")).trim();
 	const date = dateMatch[1] ?? "";
 	// convert the whole block first, so a <br/> becomes its own bullet line instead of an unquoted newline
-	const lines = RichTextToMarkdown(contentMatch[1] ?? "")
+	const lines = richTextToMarkdown(contentMatch[1] ?? "")
 		.split("\n")
 		.map((line) => line.trim())
 		.filter(Boolean);

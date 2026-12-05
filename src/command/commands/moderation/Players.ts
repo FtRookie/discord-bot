@@ -1,10 +1,10 @@
 import { InteractionContextType } from "discord.js";
 import { Config } from "../../../Config.ts";
-import { Paginate } from "../../../discord/Paginate.ts";
+import { paginate } from "../../../discord/Paginate.ts";
 import { Perms } from "../../../discord/Permissions.ts";
 import type { CommandAck } from "../../../game/Acks.ts";
-import { TargetedVerdict } from "../../../game/Acks.ts";
-import { CreateCommand, PublishAndCollect } from "../../../game/GameCommands.ts";
+import { targetedVerdict } from "../../../game/Acks.ts";
+import { createCommand, publishAndCollect } from "../../../game/GameCommands.ts";
 import { Command } from "../../Command.ts";
 
 const PAGE_BODY_LIMIT = 1800; // leaves room for the heading and code fences under Discord's 2000-char limit
@@ -59,9 +59,9 @@ export const Players = new Command({
 	async execute(interaction) {
 		const target = interaction.options.getString("target") ?? undefined;
 
-		const command = CreateCommand("players", undefined, target);
+		const command = createCommand("players", undefined, target);
 		// a targeted probe has one possible answerer, so there is no partial list worth showing
-		const acks = await PublishAndCollect(
+		const acks = await publishAndCollect(
 			command,
 			target !== undefined
 				? undefined
@@ -74,9 +74,9 @@ export const Players = new Command({
 		);
 
 		if (target !== undefined) {
-			const verdict = TargetedVerdict(acks);
+			const verdict = targetedVerdict(acks);
 			if (verdict.kind === "acted" && verdict.outcome === "Success") {
-				await Paginate(interaction, pagesFor([verdict.ack], `Players on \`${target}\``));
+				await paginate(interaction, pagesFor([verdict.ack], `Players on \`${target}\``));
 				return;
 			}
 			await interaction.editReply({ content: targetedMiss(verdict, target), allowedMentions: { parse: [] } });
@@ -93,7 +93,7 @@ export const Players = new Command({
 			return;
 		}
 
-		await Paginate(interaction, pagesFor(live, heading(live, acks, true)));
+		await paginate(interaction, pagesFor(live, heading(live, acks, true)));
 	},
 });
 
@@ -107,7 +107,7 @@ function heading(live: CommandAck[], acks: CommandAck[], settled: boolean): stri
 	);
 }
 
-function targetedMiss(verdict: TargetedVerdict, target: string): string {
+function targetedMiss(verdict: targetedVerdict, target: string): string {
 	switch (verdict.kind) {
 		case "acted":
 			return `**Errored** on \`${verdict.ack.jobId}\`: ${verdict.ack.response ?? "unknown error"}.`;

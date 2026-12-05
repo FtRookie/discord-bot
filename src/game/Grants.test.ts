@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Config } from "../Config.ts";
 import { UserError } from "../util/Errors.ts";
-import { GetBlockGrants, GrantAtLeast, GrantBlock } from "./Grants.ts";
+import { getBlockGrants, getStorageGrant, grantAtLeast, grantBlock } from "./Grants.ts";
 
 type Call = { url: string; method: string; auth: string | null; body: unknown };
 
 const realFetch = globalThis.fetch;
 let calls: Call[] = [];
 
+// a string body is sent as plain text, the way Elysia answers a route that isn't mounted
 function respond(status: number, body: unknown) {
 	globalThis.fetch = (async (url: string, init: RequestInit) => {
 		calls.push({
@@ -16,7 +17,7 @@ function respond(status: number, body: unknown) {
 			auth: new Headers(init.headers).get("authorization"),
 			body: init.body ? JSON.parse(init.body as string) : undefined,
 		});
-		return new Response(JSON.stringify(body), { status });
+		return new Response(typeof body === "string" ? body : JSON.stringify(body), { status });
 	}) as typeof fetch;
 }
 
@@ -31,7 +32,7 @@ describe("grants go straight to the database", () => {
 
 	test("a grant is a PUT of the limit, authorised with BACKEND_TOKEN", async () => {
 		respond(200, { playerID: "1", blocks: { luacircuit: 1 } });
-		expect(await GrantBlock(1, "luacircuit", 1)).toEqual({ luacircuit: 1 });
+		expect(await grantBlock(1, "luacircuit", 1)).toEqual({ luacircuit: 1 });
 		expect(calls).toEqual([
 			{
 				url: `${Config.backend.baseUrl}/bot/player/1/blocks/luacircuit`,
@@ -44,14 +45,14 @@ describe("grants go straight to the database", () => {
 
 	test("no limit is a DELETE, so a revoked block leaves no key", async () => {
 		respond(200, { playerID: "1", blocks: {} });
-		expect(await GrantBlock(1, "luacircuit")).toEqual({});
+		expect(await grantBlock(1, "luacircuit")).toEqual({});
 		expect(calls[0]?.method).toBe("DELETE");
 		expect(calls[0]?.body).toBeUndefined();
 	});
 
 	test("listing reads the player's grants", async () => {
 		respond(200, { playerID: "7", blocks: { motorblock: 50 } });
-		expect(await GetBlockGrants(7)).toEqual({ motorblock: 50 });
+		expect(await getBlockGrants(7)).toEqual({ motorblock: 50 });
 		expect(calls[0]?.url).toBe(`${Config.backend.baseUrl}/bot/player/7/blocks`);
 	});
 
@@ -64,7 +65,7 @@ describe("grants go straight to the database", () => {
 			[200, { error: "Using placeholder token" }, "placeholder"],
 		] as const) {
 			respond(status, body);
-			const err = await GrantBlock(1, "luacircuit", 1).catch((e: unknown) => e);
+			const err = await grantBlock(1, "luacircuit", 1).catch((e: unknown) => e);
 			expect(err).toBeInstanceOf(UserError);
 			expect((err as Error).message).toContain(says);
 		}
@@ -74,26 +75,52 @@ describe("grants go straight to the database", () => {
 		globalThis.fetch = (async () => {
 			throw new Error("Unable to connect");
 		}) as unknown as typeof fetch;
-		const err = await GetBlockGrants(1).catch((e: unknown) => e);
+		const err = await getBlockGrants(1).catch((e: unknown) => e);
 		expect(err).toBeInstanceOf(UserError);
 		expect((err as Error).message).toContain("Could not reach the database");
 	});
 
-	test("GrantAtLeast raises a missing or 0 limit to 1", async () => {
+	test("grantAtLeast raises a missing or 0 limit to 1", async () => {
 		for (const blocks of [{}, { luacircuit: 0 }]) {
 			calls = [];
 			respond(200, { playerID: "1", blocks });
-			await GrantAtLeast(1, "luacircuit", 1);
+			await grantAtLeast(1, "luacircuit", 1);
 			expect(calls.map((c) => c.method)).toEqual(["GET", "PUT"]);
 			expect(calls[1]?.body).toEqual({ limit: 1 });
 		}
 	});
 
-	test("GrantAtLeast leaves a limit of 1 or more alone", async () => {
+	test("a player who has never saved has no grants, and grantAtLeast creates their row", async () => {
+		const missing = { error: "Not found", err_type: "NOT_FOUND" };
+		respond(404, missing);
+		expect(await getBlockGrants(1)).toEqual({});
+		expect(await getStorageGrant(1)).toBe(0);
+
+		// the GET finds no row, then the PUT creates it
+		calls = [];
+		respond(404, missing);
+		const notFound = globalThis.fetch;
+		globalThis.fetch = (async (url: string, init: RequestInit) => {
+			const res = await notFound(url, init);
+			respond(200, { playerID: "1", blocks: { luacircuit: 1 } });
+			return res;
+		}) as typeof fetch;
+		expect(await grantAtLeast(1, "luacircuit", 1)).toEqual({ luacircuit: 1 });
+		expect(calls.map((c) => c.method)).toEqual(["GET", "PUT"]);
+	});
+
+	test("removing a grant from a player who has never saved says so", async () => {
+		respond(404, { error: "Not found", err_type: "NOT_FOUND" });
+		const err = await grantBlock(1, "luacircuit").catch((e: unknown) => e);
+		expect(err).toBeInstanceOf(UserError);
+		expect((err as Error).message).toContain("no saved data");
+	});
+
+	test("grantAtLeast leaves a limit of 1 or more alone", async () => {
 		for (const limit of [1, 2, 5]) {
 			calls = [];
 			respond(200, { playerID: "1", blocks: { luacircuit: limit } });
-			expect(await GrantAtLeast(1, "luacircuit", 1)).toEqual({ luacircuit: limit });
+			expect(await grantAtLeast(1, "luacircuit", 1)).toEqual({ luacircuit: limit });
 			expect(calls.map((c) => c.method)).toEqual(["GET"]);
 		}
 	});

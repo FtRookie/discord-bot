@@ -33,7 +33,7 @@ function connectRequest(ip: string, port: number): Buffer {
 
 // via WARP's local SOCKS5 proxy (warp-cli mode proxy), so the far end sees a Cloudflare egress address.
 // IP, never hostname: the caller vets it, so what was checked is what gets connected to. No direct fallback.
-export function WarpConnect(ip: string, port: number, signal?: AbortSignal): Promise<net.Socket> {
+export function warpConnect(ip: string, port: number, signal?: AbortSignal): Promise<net.Socket> {
 	return new Promise((resolve, reject) => {
 		const socket = net.connect(Config.warp.port, Config.warp.host);
 		let buffered = Buffer.alloc(0);
@@ -148,14 +148,14 @@ export type WarpResponse = {
 
 // HTTP by hand, not node:http: Bun 1.3's client ignores createConnection and dials the host itself, bypassing WARP
 // and the caller's IP vetting. ca is for tests, which serve a self-signed certificate.
-export async function WarpRequest(
+export async function warpRequest(
 	url: URL,
 	ip: string,
 	{ signal, ca }: { signal?: AbortSignal; ca?: string } = {},
 ): Promise<WarpResponse> {
 	const https = url.protocol === "https:";
 	const port = Number(url.port) || (https ? 443 : 80);
-	const tunnel = await WarpConnect(ip, port, signal);
+	const tunnel = await warpConnect(ip, port, signal);
 
 	let socket: net.Socket = tunnel;
 	const onAbort = () => socket.destroy(new WarpTargetFailed("Timed out fetching through WARP."));

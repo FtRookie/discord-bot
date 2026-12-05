@@ -22,6 +22,7 @@ type Kinds = {
 	bool: OptionBase;
 	attachment: OptionBase;
 	channel: OptionBase;
+	member: OptionBase; // a Discord user
 };
 // exactly one kind per option
 type Option = { [K in keyof Kinds]: { [P in K]: Kinds[P] } & { [P in Exclude<keyof Kinds, K>]?: never } }[keyof Kinds];
@@ -31,7 +32,7 @@ export type Options = { readonly [name in string]: Option };
 export type Subcommands = { readonly [name in string]: { description: string; options?: Options } };
 
 /** The Roblox account a command acts on. 40 chars: a username is 3 to 20, the surplus fits a numeric ID */
-export const UserOption = (overrides: Partial<StringOption> = {}): Option => ({
+export const userOption = (overrides: Partial<StringOption> = {}): Option => ({
 	string: { description: "Username or UserID", required: true, maxLength: 40, ...overrides },
 });
 
@@ -54,6 +55,7 @@ function addOptions(builder: SlashCommandBuilder | SlashCommandSubcommandBuilder
 		option.bool?.required ??
 		option.attachment?.required ??
 		option.channel?.required ??
+		option.member?.required ??
 		false;
 	// Discord rejects a required option after an optional one; stable sort keeps declared order within each group
 	const byRequired = Object.entries(options).sort(([, a], [, b]) => Number(required(b)) - Number(required(a)));
@@ -108,6 +110,14 @@ function addOptions(builder: SlashCommandBuilder | SlashCommandSubcommandBuilder
 					.setDescription(spec.description)
 					.setRequired(spec.required ?? false)
 					.addChannelTypes(ChannelType.GuildText),
+			);
+		} else if (option.member) {
+			const spec = option.member;
+			builder.addUserOption((o) =>
+				o
+					.setName(name)
+					.setDescription(spec.description)
+					.setRequired(spec.required ?? false),
 			);
 		}
 	}
@@ -170,6 +180,6 @@ export class Command {
 }
 
 /** Moderator for Roblox audit trails, which otherwise show only the shared API key. ID kept: usernames change */
-export function AuditTag(interaction: ChatInputCommandInteraction): string {
+export function auditTag(interaction: ChatInputCommandInteraction): string {
 	return `@${interaction.user.username} (${interaction.user.id}) via Discord`;
 }

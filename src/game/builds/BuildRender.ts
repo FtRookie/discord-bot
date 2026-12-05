@@ -523,7 +523,7 @@ const MAX_BLOCKS = 20_000; // the game sends at most this many per server
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
 // crossed in from outside; a malformed block would surface as NaN deep in the rasterizer, so only it is dropped
-export function ParseBuildsUpload(raw: unknown): BuildsUpload | string {
+export function parseBuildsUpload(raw: unknown): BuildsUpload | string {
 	if (typeof raw !== "object" || raw === null) return "not an object";
 	const body = raw as { plots?: unknown; truncated?: unknown };
 	if (!Array.isArray(body.plots) || body.plots.length > 64) return "plots is not a short list";
@@ -576,7 +576,7 @@ const MAX_W = 1600;
 const MAX_H = 1000;
 
 // each plot where it stands relative to the first
-export function RenderPlots(plots: UploadedPlot[]): { png: Uint8Array; stats: RenderStats } {
+export function renderPlots(plots: UploadedPlot[]): { png: Uint8Array; stats: RenderStats } {
 	const tris: Tri[] = [];
 	const partInfo: PartInfo[] = [];
 	let partId = 0;

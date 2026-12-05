@@ -1,10 +1,10 @@
 import { Config } from "../Config.ts";
-import { LogColor, LogEvent, When } from "../discord/Log.ts";
-import { ClearState, GetState, PENDING_RESTART, SetState } from "../util/Database.ts";
-import { CloseCommand, KnownServers, PeekAcks } from "./Acks.ts";
+import { LogColor, logEvent, when } from "../discord/Log.ts";
+import { clearState, getState, PENDING_RESTART, setState } from "../util/Database.ts";
+import { closeCommand, knownServers, peekAcks } from "./Acks.ts";
 import type { CommandEnvelope } from "./GameCommands.ts";
-import { CreateCommand, GetCommand, PublishCommand } from "./GameCommands.ts";
-import { RestartServers } from "./OpenCloud.ts";
+import { createCommand, getCommand, publishCommand } from "./GameCommands.ts";
+import { restartServers } from "./OpenCloud.ts";
 
 // in-game warning before a restart, unless the publish names its own; same as the game's
 export const defaultRestartText = "A new update is live!";
@@ -18,7 +18,7 @@ export async function announceAndRestart(text: string) {
 
 	// ttl derived from warnMs, so the countdown can't drift from the actual restart. The text carries no
 	// duration of its own — the game states the time left, so a replay to a late joiner stays accurate.
-	const command = CreateCommand("restart", {
+	const command = createCommand("restart", {
 		ttl: Math.round(Config.restart.warnMs / 1000),
 		text,
 	});
@@ -27,15 +27,15 @@ export async function announceAndRestart(text: string) {
 	// catch-up poll. Bailing out here would leave a command servers run anyway, with no restart behind it.
 	if (!(await pushWithRetry(command))) {
 		console.warn("[restart] push failed — servers will pick the command up on their next poll");
-		void LogEvent("Restart warning push failed", LogColor.Failed, [
+		void logEvent("Restart warning push failed", LogColor.Failed, [
 			"Servers will pick the warning up on their next poll; the restart still goes ahead.",
 		]);
 	}
 
 	const restartAt = Date.now() + Config.restart.warnMs;
 	writePending({ commandId: command.id, restartAt, text });
-	void LogEvent("Restart scheduled", LogColor.System, [
-		`Players warned in-game; outdated servers restart ${When(restartAt, "R")}.`,
+	void logEvent("Restart scheduled", LogColor.System, [
+		`Players warned in-game; outdated servers restart ${when(restartAt, "R")}.`,
 	]);
 	scheduleRestart(command.id, Config.restart.warnMs);
 }
@@ -44,7 +44,7 @@ export async function announceAndRestart(text: string) {
 async function pushWithRetry(command: CommandEnvelope): Promise<boolean> {
 	for (let attempt = 1; attempt <= 3; attempt++) {
 		try {
-			await PublishCommand(command);
+			await publishCommand(command);
 			return true;
 		} catch (err) {
 			console.error(`[restart] command push failed (attempt ${attempt}/3):`, err);
@@ -59,16 +59,16 @@ function scheduleRestart(commandId: string, delayMs: number) {
 	setTimeout(() => void reissueIfShort(commandId), delayMs / 2);
 
 	setTimeout(() => {
-		CloseCommand(commandId);
+		closeCommand(commandId);
 		clearPending();
-		RestartServers()
+		restartServers()
 			.then(() => {
 				console.log("[restart] servers restarted for the new update");
-				void LogEvent("Servers restarted", LogColor.System, ["Outdated servers restarted for the new update."]);
+				void logEvent("Servers restarted", LogColor.System, ["Outdated servers restarted for the new update."]);
 			})
 			.catch((err) => {
 				console.error("[restart] failed:", err);
-				void LogEvent(
+				void logEvent(
 					"Server restart failed",
 					LogColor.Failed,
 					[],
@@ -84,20 +84,20 @@ function scheduleRestart(commandId: string, delayMs: number) {
 // servers that already ran the command recognise its id and re-acknowledge, repairing a lost acknowledgement.
 // Exactly once: a wedged or departed server must not block every future command.
 async function reissueIfShort(commandId: string) {
-	const acks = PeekAcks(commandId);
-	const known = KnownServers(acks);
+	const acks = peekAcks(commandId);
+	const known = knownServers(acks);
 	console.log(`[restart] ${acks.length}/${known.size} servers acknowledged`);
 
 	if (known.size <= acks.length) return;
 
-	const command = GetCommand(commandId);
+	const command = getCommand(commandId);
 	if (!command) return;
 
 	console.warn(`[restart] ${known.size - acks.length} server(s) silent — reissuing once`);
-	void LogEvent("Restart warning reissued", LogColor.System, [
+	void logEvent("Restart warning reissued", LogColor.System, [
 		`${acks.length}/${known.size} servers acknowledged; sent once more to the rest.`,
 	]);
-	await PublishCommand(command).catch((err) => console.error("[restart] reissue failed:", err));
+	await publishCommand(command).catch((err) => console.error("[restart] reissue failed:", err));
 }
 
 // text is absent from one written before the warning text could change
@@ -105,21 +105,21 @@ type PendingRestart = { commandId: string; restartAt: number; text?: string };
 
 function writePending(state: PendingRestart) {
 	try {
-		SetState(PENDING_RESTART, JSON.stringify(state));
+		setState(PENDING_RESTART, JSON.stringify(state));
 	} catch (err) {
 		console.error("[restart] could not persist pending restart:", err);
 	}
 }
 
 function clearPending() {
-	ClearState(PENDING_RESTART);
+	clearState(PENDING_RESTART);
 }
 
 // players were warned for it, and the publish poll re-seeds on boot, so nothing else would re-detect the rollout
 export async function resumePendingRestart() {
 	if (Config.discord.testMode) return;
 
-	const stored = GetState(PENDING_RESTART);
+	const stored = getState(PENDING_RESTART);
 	if (!stored) return; // nothing pending is the normal case
 
 	let state: PendingRestart;

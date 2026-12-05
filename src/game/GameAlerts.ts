@@ -1,8 +1,8 @@
 import { Config } from "../Config.ts";
-import { LogColor, LogEvent } from "../discord/Log.ts";
+import { LogColor, logEvent } from "../discord/Log.ts";
 import { RateWindow } from "../util/RateLimit.ts";
-import { type KafkaEnvelope, KafkaSubscribe } from "./Kafka.ts";
-import { LookupNames } from "./RobloxUsers.ts";
+import { type KafkaEnvelope, kafkaSubscribe } from "./Kafka.ts";
+import { lookupNames } from "./RobloxUsers.ts";
 
 // Game events read from Kafka and posted to the /log channel: a speaker playing distorted or
 // bass-boosted audio, and a server whose performance has fallen past the thresholds in Config.alerts.
@@ -17,7 +17,7 @@ export type LoudAlert = {
 	jobId?: string;
 };
 
-export function LoudFromKafka(envelope: KafkaEnvelope): LoudAlert | undefined {
+export function loudFromKafka(envelope: KafkaEnvelope): LoudAlert | undefined {
 	const data = envelope.data as {
 		userId?: unknown;
 		soundId?: unknown;
@@ -53,7 +53,7 @@ export type ServerStats = {
 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
 
-export function StatsFromKafka(envelope: KafkaEnvelope): ServerStats | undefined {
+export function statsFromKafka(envelope: KafkaEnvelope): ServerStats | undefined {
 	const jobId = envelope.server?.jobId;
 	const data = envelope.data as Record<string, unknown> | null;
 	if (!jobId || typeof data !== "object" || data === null) return undefined;
@@ -70,7 +70,7 @@ export function StatsFromKafka(envelope: KafkaEnvelope): ServerStats | undefined
 	};
 }
 
-export function Problems(stats: ServerStats): string[] {
+export function serverProblems(stats: ServerStats): string[] {
 	if ((stats.uptimeMinutes ?? 0) < Config.alerts.minUptimeMinutes) return []; // too young to judge
 	const problems: string[] = [];
 	// the game's own flag: a full window of physics averaging under 45 fps
@@ -157,7 +157,7 @@ export class DatabaseTracker {
 
 export type AnticheatAlert = { userId: number; kind: string; details?: string; count?: number; jobId?: string };
 
-export function UrgentAnticheatFromKafka(envelope: KafkaEnvelope): AnticheatAlert | undefined {
+export function urgentAnticheatFromKafka(envelope: KafkaEnvelope): AnticheatAlert | undefined {
 	const data = envelope.data as { userId?: unknown; kind?: unknown; details?: unknown; count?: unknown } | null;
 	if (typeof data?.userId !== "number" || typeof data.kind !== "string") return undefined;
 	if (!Config.alerts.urgentAnticheat.includes(data.kind)) return undefined;
@@ -185,13 +185,13 @@ export class PingGate {
 const ASSET_URL = "https://create.roblox.com/store/asset/";
 
 const playerLine = async (userId: number) => {
-	const name = (await LookupNames([userId])).get(userId) ?? "unknown";
+	const name = (await lookupNames([userId])).get(userId) ?? "unknown";
 	return `**Player:** __${name}__ (${userId})`;
 };
 
 async function postLoud(alert: LoudAlert): Promise<void> {
 	const sound = alert.assetId ? `[${alert.assetId}](${ASSET_URL}${alert.assetId})` : `\`${alert.soundId}\``;
-	await LogEvent("Loud audio", LogColor.Warning, [
+	await logEvent("Loud audio", LogColor.Warning, [
 		await playerLine(alert.userId),
 		`**Sound:** ${sound}${alert.volume === undefined ? "" : `　**Volume:** ${alert.volume}`}`,
 		`**Loudness:** peak ${Math.round(alert.peak)}, mean ${Math.round(alert.mean)} (normal audio stays under 600)`,
@@ -216,12 +216,12 @@ async function postPerformance(
 		`**Players:** ${stats.players ?? "?"}　**Region:** ${stats.region || "?"}　**Up:** ${stats.uptimeMinutes ?? "?"} min`,
 	];
 	if (transition === "recover") {
-		await LogEvent("Server performance recovered", LogColor.Lift, where);
+		await logEvent("Server performance recovered", LogColor.Lift, where);
 		return;
 	}
 	const lasted =
 		transition === "escalate" ? [`In trouble for over ${Config.alerts.escalateMs / 60_000} minutes`, ""] : [];
-	await LogEvent(
+	await logEvent(
 		PERFORMANCE_TITLES[transition],
 		LogColor.Alert,
 		[...where, "", ...lasted, ...problems],
@@ -236,10 +236,10 @@ async function postDatabase(
 	ping?: string,
 ): Promise<void> {
 	if (transition === "up") {
-		await LogEvent("Database back up", LogColor.Lift, [`Every server heard from reaches it again (${tally.of}).`]);
+		await logEvent("Database back up", LogColor.Lift, [`Every server heard from reaches it again (${tally.of}).`]);
 		return;
 	}
-	await LogEvent(
+	await logEvent(
 		"Database down",
 		LogColor.Alert,
 		[
@@ -257,7 +257,7 @@ const ANTICHEAT_TITLES: Record<string, string> = {
 };
 
 async function postAnticheat(alert: AnticheatAlert, ping?: string): Promise<void> {
-	await LogEvent(
+	await logEvent(
 		ANTICHEAT_TITLES[alert.kind] ?? `Anticheat: ${alert.kind}`,
 		LogColor.Alert,
 		[
@@ -279,18 +279,18 @@ const firstTime = (eventId: string) => {
 	return true;
 };
 
-export function StartGameAlerts(): void {
+export function startGameAlerts(): void {
 	const loudPosts = new RateWindow(Config.alerts.loudWindowMs);
 	const performance = new PerformanceTracker();
 	const database = new DatabaseTracker();
 	const pings = new PingGate();
 	const ping = (key: string) => (pings.allow(key, Date.now()) ? Config.alerts.pingUserId : undefined);
 
-	KafkaSubscribe(["game.block_content.loud", "game.server_stats", "game.anticheat"], (envelope) => {
+	kafkaSubscribe(["game.block_content.loud", "game.server_stats", "game.anticheat"], (envelope) => {
 		if (!firstTime(envelope.eventId)) return;
 
 		if (envelope.topic === "game.block_content.loud") {
-			const alert = LoudFromKafka(envelope);
+			const alert = loudFromKafka(envelope);
 			if (!alert) return;
 			const key = String(alert.userId);
 			if (loudPosts.peek(key).count >= Config.alerts.loudPerPlayer) return;
@@ -300,13 +300,13 @@ export function StartGameAlerts(): void {
 		}
 
 		if (envelope.topic === "game.anticheat") {
-			const alert = UrgentAnticheatFromKafka(envelope);
+			const alert = urgentAnticheatFromKafka(envelope);
 			// keyed by player and kind: two exploiters each ping, one retrying pings once
 			if (alert) void postAnticheat(alert, ping(`anticheat:${alert.userId}:${alert.kind}`));
 			return;
 		}
 
-		const stats = StatsFromKafka(envelope);
+		const stats = statsFromKafka(envelope);
 		if (!stats) return;
 		const now = Date.now();
 
@@ -316,7 +316,7 @@ export function StartGameAlerts(): void {
 				void postDatabase(transition, database.tally(), transition === "down" ? ping("database") : undefined);
 		}
 
-		const problems = Problems(stats);
+		const problems = serverProblems(stats);
 		const transition = performance.update(stats.jobId, problems.length > 0, now);
 		if (transition) {
 			const notify = transition === "escalate" ? ping(`performance:${stats.jobId}`) : undefined;

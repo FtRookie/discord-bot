@@ -1,4 +1,4 @@
-import { Config, Env } from "../Config.ts";
+import { Config, env } from "../Config.ts";
 import { HttpError, UserError } from "../util/Errors.ts";
 
 // Roblox Open Cloud v2 user-restrictions (game bans):
@@ -47,7 +47,7 @@ async function cloudRequest(url: string, init: RequestInit | undefined, errors: 
 	const res = await fetch(url, {
 		...init,
 		headers: {
-			"x-api-key": Env("ROBLOX_API_KEY"),
+			"x-api-key": env("ROBLOX_API_KEY"),
 			...(init?.body ? { "Content-Type": "application/json" } : {}),
 		},
 		signal: AbortSignal.timeout(20_000),
@@ -78,7 +78,7 @@ async function cloudFetch<T>(url: string, init?: RequestInit): Promise<T> {
 	return (await res.json()) as T;
 }
 
-export async function GetRestriction(userId: number): Promise<UserRestriction | undefined> {
+export async function getRestriction(userId: number): Promise<UserRestriction | undefined> {
 	try {
 		return await cloudFetch<UserRestriction>(`${restrictionsUrl}/${userId}`);
 	} catch (err) {
@@ -88,14 +88,14 @@ export async function GetRestriction(userId: number): Promise<UserRestriction | 
 }
 
 /** Replaced atomically: send every field to keep. */
-export function UpdateRestriction(userId: number, gameJoinRestriction: GameJoinRestriction): Promise<UserRestriction> {
+export function updateRestriction(userId: number, gameJoinRestriction: GameJoinRestriction): Promise<UserRestriction> {
 	return cloudFetch<UserRestriction>(`${restrictionsUrl}/${userId}?updateMask=gameJoinRestriction`, {
 		method: "PATCH",
 		body: JSON.stringify({ gameJoinRestriction }),
 	});
 }
 
-export function ListBanLogs(userId?: number): Promise<{ logs?: BanLogEntry[] }> {
+export function listBanLogs(userId?: number): Promise<{ logs?: BanLogEntry[] }> {
 	const params = new URLSearchParams({ maxPageSize: "10" });
 	if (userId !== undefined) params.set("filter", `user == 'users/${userId}'`);
 	return cloudFetch(`${restrictionsUrl}:listLogs?${params}`);
@@ -104,7 +104,7 @@ export function ListBanLogs(userId?: number): Promise<{ logs?: BanLogEntry[] }> 
 const messagingUrl = `https://apis.roblox.com/cloud/v2/universes/${Config.roblox.universeId}:publishMessage`;
 
 /** In-game MessagingService topic; best-effort, ~1s, may drop. `payload` is JSON-encoded into `message`. */
-export async function PublishMessage(topic: string, payload: unknown): Promise<void> {
+export async function publishMessage(topic: string, payload: unknown): Promise<void> {
 	const message = JSON.stringify(payload);
 	// the cap is bytes, not characters: an em-dash is 3 bytes in UTF-8, so .length under-counts
 	if (new TextEncoder().encode(message).length > 1024) {
@@ -122,7 +122,7 @@ const publishErrors: CloudErrors = {
 const restartUrl = `https://apis.roblox.com/cloud/v2/universes/${Config.roblox.universeId}:restartServers`;
 
 // servers already on the latest published version are left alone
-export async function RestartServers(): Promise<void> {
+export async function restartServers(): Promise<void> {
 	await cloudRequest(restartUrl, { method: "POST", body: "{}" }, restartErrors);
 }
 
@@ -133,7 +133,7 @@ const restartErrors: CloudErrors = {
 };
 
 /** "<t:…:R>" for when a timed ban ends, if computable. */
-export function ExpiryTimestamp(r: GameJoinRestriction): string | undefined {
+export function expiryTimestamp(r: GameJoinRestriction): string | undefined {
 	if (!r.duration) return undefined;
 	const start = Date.parse(r.startTime ?? "");
 	const seconds = Number(r.duration.replace(/s$/, ""));

@@ -1,5 +1,5 @@
 import type { Message } from "discord.js";
-import { Perms, PermsOf } from "../discord/Permissions.ts";
+import { Perms, permsOf } from "../discord/Permissions.ts";
 
 // A reply whose text contains `match` gets a response computed from the message it replies to — which is what
 // separates these from Replies.ts, where a keyword maps to static text.
@@ -33,12 +33,12 @@ const responders: ReplyResponder[] = [
 const strip = (text: string) => text.replace(/\p{P}/gu, "");
 
 // true when handled, so the caller skips the generic keyword handlers
-export async function RespondToReplyPhrase(message: Message): Promise<boolean> {
+export async function respondToReplyPhrase(message: Message): Promise<boolean> {
 	if (!message.reference?.messageId) return false;
 	const phrase = strip(message.content.toLowerCase());
 	const responder = responders.find((r) => phrase.includes(r.match));
 	if (!responder) return false;
-	if ((PermsOf(message.author.id) & responder.allow) === 0) return false;
+	if ((permsOf(message.author.id) & responder.allow) === 0) return false;
 
 	const referenced = await message.fetchReference().catch(() => null);
 	if (!referenced) return false;

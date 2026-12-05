@@ -1,14 +1,20 @@
 import { AttachmentBuilder, InteractionContextType } from "discord.js";
 import { Config } from "../../../Config.ts";
-import { type Page, type PageBody, Paginate } from "../../../discord/Paginate.ts";
+import { type Page, type PageBody, paginate } from "../../../discord/Paginate.ts";
 import { Perms } from "../../../discord/Permissions.ts";
-import { type CommandAck, TargetedVerdict } from "../../../game/Acks.ts";
+import { type CommandAck, targetedVerdict } from "../../../game/Acks.ts";
 import type { UploadedPlot } from "../../../game/builds/BuildRender.ts";
 import type { RenderReply, RenderRequest } from "../../../game/builds/BuildRenderWorker.ts";
-import { DropBuilds, ExpectBuilds, type ServerBuilds, WaitBuilds } from "../../../game/builds/BuildUploads.ts";
-import { CreateCommand, PublishAndCollect } from "../../../game/GameCommands.ts";
-import { LookupNames, ResolveUser } from "../../../game/RobloxUsers.ts";
-import { Command, UserOption } from "../../Command.ts";
+import {
+	dropBuilds,
+	expectBuilds,
+	heldBuilds,
+	type ServerBuilds,
+	waitBuilds,
+} from "../../../game/builds/BuildUploads.ts";
+import { createCommand, publishAndCollect } from "../../../game/GameCommands.ts";
+import { lookupNames, resolveUser } from "../../../game/RobloxUsers.ts";
+import { Command, userOption } from "../../Command.ts";
 
 export const Builds = new Command({
 	name: "builds",
@@ -20,23 +26,28 @@ export const Builds = new Command({
 		target: {
 			string: { description: "JobId of one server (from /servers). Omit for every server", maxLength: 64 },
 		},
-		player: UserOption({ description: "Only this player's plot (username or UserID)", required: false }),
+		player: userOption({ description: "Only this player's plot (username or UserID)", required: false }),
 	},
 	async execute(interaction) {
 		const target = interaction.options.getString("target") ?? undefined;
 		const playerInput = interaction.options.getString("player");
-		const player = playerInput ? await ResolveUser(playerInput) : undefined;
+		const player = playerInput ? await resolveUser(playerInput) : undefined;
 
 		// published like every command — Kafka `bot.command` plus the MessagingService push — and acknowledged on
 		// `game.command_execution` or /ack; only the blocks come back separately, being far too big for either
-		const command = CreateCommand("builds", player ? { userId: player.id } : undefined, target);
-		ExpectBuilds(command.id);
+		const command = createCommand("builds", player ? { userId: player.id } : undefined, target);
+		expectBuilds(command.id);
 		let uploads: Map<string, ServerBuilds>;
 		let acks: CommandAck[];
 		let answering: CommandAck[];
 		try {
-			acks = await PublishAndCollect(command);
-			answering = acks.filter((a) => a.outcome === "Success").slice(0, Config.builds.maxServers);
+			acks = await publishAndCollect(command);
+			// servers whose upload already landed come first, since past the cap every other upload was refused
+			const held = heldBuilds(command.id);
+			answering = acks
+				.filter((a) => a.outcome === "Success")
+				.sort((a, b) => Number(held.has(b.jobId)) - Number(held.has(a.jobId)))
+				.slice(0, Config.builds.maxServers);
 			if (answering.length === 0) {
 				await interaction.editReply({
 					content: nobody(acks, target, player?.name),
@@ -46,17 +57,17 @@ export const Builds = new Command({
 			}
 
 			await interaction.editReply(`Collecting builds from ${answering.length} server(s)…`);
-			uploads = await WaitBuilds(
+			uploads = await waitBuilds(
 				command.id,
 				answering.map((a) => a.jobId),
 				Config.builds.uploadWaitMs,
 			);
 		} finally {
-			DropBuilds(command.id);
+			dropBuilds(command.id);
 		}
 
 		const owners = [...uploads.values()].flatMap((u) => u.plots.map((p) => p.ownerId));
-		const names = await LookupNames([...new Set(owners)]);
+		const names = await lookupNames([...new Set(owners)]);
 		const failures = acks
 			.filter((a) => a.outcome === "Fail" || a.outcome === "Refused")
 			.map(
@@ -91,7 +102,7 @@ export const Builds = new Command({
 		});
 		if (failures.length > 0) pages.push(failures.join("\n").slice(0, 2000));
 
-		await Paginate(interaction, pages);
+		await paginate(interaction, pages);
 	},
 });
 
@@ -170,7 +181,7 @@ function nobody(acks: CommandAck[], target: string | undefined, player: string |
 	const failed = acks.find((a) => a.outcome === "Fail");
 	if (failed) return `**Errored** on \`${failed.jobId}\`: ${failed.response ?? "unknown error"}.`;
 
-	const verdict = TargetedVerdict(acks);
+	const verdict = targetedVerdict(acks);
 	const what = target ? `\`${target}\`` : player ? `A server with __${player}__ on it` : "No server";
 	switch (verdict.kind) {
 		case "silent":

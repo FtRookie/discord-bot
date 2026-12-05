@@ -1,5 +1,5 @@
 import { db } from "../util/Database.ts";
-import { type KafkaEnvelope, KafkaSubscribe } from "./Kafka.ts";
+import { type KafkaEnvelope, kafkaSubscribe } from "./Kafka.ts";
 
 // the game shows a player a short-lived code and publishes it on game.account_link; /verify redeems it
 db.run(`
@@ -17,13 +17,13 @@ const pending = new Map<string, PendingCode>();
 
 const CODE = /^[A-Z0-9]{4}-[A-Z0-9]{4}$/;
 
-export function NormalizeCode(input: string): string | undefined {
+export function normalizeCode(input: string): string | undefined {
 	const compact = input.toUpperCase().replace(/[\s-]/g, "");
 	if (!/^[A-Z0-9]{8}$/.test(compact)) return undefined;
 	return `${compact.slice(0, 4)}-${compact.slice(4)}`;
 }
 
-export function CodeFromKafka(envelope: KafkaEnvelope): ({ code: string } & PendingCode) | undefined {
+export function codeFromKafka(envelope: KafkaEnvelope): ({ code: string } & PendingCode) | undefined {
 	const data = envelope.data as { userId?: unknown; code?: unknown; expiresAt?: unknown } | null;
 	if (typeof data?.userId !== "number" || typeof data.code !== "string" || typeof data.expiresAt !== "number") {
 		return undefined;
@@ -36,11 +36,11 @@ function prune(now: number) {
 	for (const [code, entry] of pending) if (entry.expiresAt <= now) pending.delete(code);
 }
 
-export function StartAccountLinks() {
-	KafkaSubscribe(
+export function startAccountLinks() {
+	kafkaSubscribe(
 		["game.account_link"],
 		(envelope) => {
-			const entry = CodeFromKafka(envelope);
+			const entry = codeFromKafka(envelope);
 			if (!entry || entry.expiresAt <= Date.now()) return;
 			pending.set(entry.code, { robloxId: entry.robloxId, expiresAt: entry.expiresAt });
 		},
@@ -49,7 +49,7 @@ export function StartAccountLinks() {
 	setInterval(() => prune(Date.now()), 60_000);
 }
 
-export function RedeemCode(code: string, discordId: string): number | undefined {
+export function redeemCode(code: string, discordId: string): number | undefined {
 	const entry = pending.get(code);
 	if (!entry) return undefined;
 	pending.delete(code);
@@ -66,9 +66,16 @@ export function RedeemCode(code: string, discordId: string): number | undefined 
 	return entry.robloxId;
 }
 
-export function LinkedRobloxId(discordId: string): number | undefined {
-	const row = db.query(`SELECT robloxId FROM account_links WHERE discordId = ?`).get(discordId) as {
-		robloxId: number;
-	} | null;
-	return row?.robloxId;
+export type AccountLink = { discordId: string; robloxId: number; linkedAt: number };
+
+export function linkByDiscord(discordId: string): AccountLink | undefined {
+	return (
+		(db.query(`SELECT * FROM account_links WHERE discordId = ?`).get(discordId) as AccountLink | null) ?? undefined
+	);
+}
+
+export function linkByRoblox(robloxId: number): AccountLink | undefined {
+	return (
+		(db.query(`SELECT * FROM account_links WHERE robloxId = ?`).get(robloxId) as AccountLink | null) ?? undefined
+	);
 }

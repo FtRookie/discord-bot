@@ -75,7 +75,7 @@ addColumn("phrase_responses", "timeout_reason", "TEXT");
  * Replace a table's contents with `rows`, in order. The store's in-memory array stays authoritative, so row
  * order tracks array order (/phrase-response's 1-based indices). Tables are tiny, change only on a slash command.
  */
-export function ReplaceAll(table: string, columns: string[], rows: Record<string, unknown>[]): void {
+export function replaceAll(table: string, columns: string[], rows: Record<string, unknown>[]): void {
 	const names = columns.map((c) => `"${c}"`).join(", ");
 	const holes = columns.map(() => "?").join(", ");
 	const insert = db.query(`INSERT INTO ${table} (${names}) VALUES (${holes})`);
@@ -85,19 +85,19 @@ export function ReplaceAll(table: string, columns: string[], rows: Record<string
 	})();
 }
 
-export function GetState(key: string): string | undefined {
+export function getState(key: string): string | undefined {
 	const row = db.query(`SELECT value FROM state WHERE key = ?`).get(key) as { value: string } | null;
 	return row?.value;
 }
 
-export function SetState(key: string, value: string): void {
+export function setState(key: string, value: string): void {
 	db.query(`INSERT INTO state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(
 		key,
 		value,
 	);
 }
 
-export function ClearState(key: string): void {
+export function clearState(key: string): void {
 	db.query(`DELETE FROM state WHERE key = ?`).run(key);
 }
 
@@ -128,18 +128,18 @@ const empty = (table: string) => (db.query(`SELECT COUNT(*) AS n FROM ${table}`)
 importLegacy(
 	"reactions.json",
 	() => empty("reactions"),
-	(rows: Record<string, unknown>[]) => ReplaceAll("reactions", ["match", "emoji"], rows),
+	(rows: Record<string, unknown>[]) => replaceAll("reactions", ["match", "emoji"], rows),
 );
 importLegacy(
 	"replies.json",
 	() => empty("replies"),
-	(rows: Record<string, unknown>[]) => ReplaceAll("replies", ["match", "text"], rows),
+	(rows: Record<string, unknown>[]) => replaceAll("replies", ["match", "text"], rows),
 );
 importLegacy(
 	"phrase-responses.json",
 	() => empty("phrase_responses"),
 	(rows: { terms: string[] }[]) =>
-		ReplaceAll(
+		replaceAll(
 			"phrase_responses",
 			["flags", "terms", "count", "response", "rate"],
 			rows.map((rule) => ({ ...rule, terms: JSON.stringify(rule.terms) })),
@@ -149,11 +149,11 @@ importLegacy(
 	"reminders.json",
 	() => empty("reminders"),
 	(rows: Record<string, unknown>[]) =>
-		ReplaceAll("reminders", ["id", "userId", "channelId", "message", "fireAt"], rows),
+		replaceAll("reminders", ["id", "userId", "channelId", "message", "fireAt"], rows),
 );
 importLegacy(
 	"pending-restart.json",
-	() => GetState(PENDING_RESTART) === undefined,
-	(state: unknown) => SetState(PENDING_RESTART, JSON.stringify(state)),
+	() => getState(PENDING_RESTART) === undefined,
+	(state: unknown) => setState(PENDING_RESTART, JSON.stringify(state)),
 );
 // oauth.json is not imported: RefreshToken.ts keeps the credential in its own 0600 file, out of here.

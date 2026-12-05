@@ -1,10 +1,10 @@
 import { InteractionContextType, MessageFlags } from "discord.js";
 import { Perms } from "../../../discord/Permissions.ts";
-import { ExpiryTimestamp, UpdateRestriction } from "../../../game/OpenCloud.ts";
-import { ResolveUser } from "../../../game/RobloxUsers.ts";
-import { BlockedWord, Screen } from "../../../util/Filter.ts";
-import { FormatDuration, ParseDurationSeconds } from "../../../util/Time.ts";
-import { AuditTag, Command, UserOption } from "../../Command.ts";
+import { expiryTimestamp, updateRestriction } from "../../../game/OpenCloud.ts";
+import { resolveUser } from "../../../game/RobloxUsers.ts";
+import { blockedWord, screen } from "../../../util/Filter.ts";
+import { formatDuration, parseDurationSeconds } from "../../../util/Time.ts";
+import { auditTag, Command, userOption } from "../../Command.ts";
 
 const PERMANENT_WORDS = ["perm", "permanent", "forever"];
 
@@ -14,7 +14,7 @@ export const Ban = new Command({
 	permissions: Perms.Moderate,
 	contexts: InteractionContextType.Guild,
 	options: {
-		user: UserOption(),
+		user: userOption(),
 		duration: {
 			string: {
 				description: 'How long, e.g. "30m", "12h", "7d", "1w2d" — omit for a permanent ban',
@@ -42,34 +42,36 @@ export const Ban = new Command({
 
 	async execute(interaction) {
 		const options = interaction.options;
-		await interaction.deferReply((options.getBoolean("visible") ?? true) ? {} : { flags: MessageFlags.Ephemeral });
-		const user = await ResolveUser(options.getString("user", true));
 		const durationInput = options.getString("duration");
 		const seconds =
 			durationInput && !PERMANENT_WORDS.includes(durationInput.trim().toLowerCase())
-				? ParseDurationSeconds(durationInput)
+				? parseDurationSeconds(durationInput, ", or omit it for a permanent ban")
 				: undefined;
 		const displayReason = options.getString("display_reason");
 		const reason = options.getString("reason") ?? displayReason;
 
-		// only the player-facing reason is filtered; the private /banlog reason can be anything
-		const hit = displayReason ? Screen(displayReason) : undefined;
-		if (hit) throw BlockedWord(hit, "the public reason");
+		// only the player-facing reason is filtered; the private /banlog reason can be anything. Checked before the
+		// reply exists, so the error quoting the word goes out ephemeral, never into a public reply
+		const hit = displayReason ? screen(displayReason) : undefined;
+		if (hit) throw blockedWord(hit, "the public reason");
 
-		const audit = AuditTag(interaction);
-		const result = await UpdateRestriction(user.id, {
+		await interaction.deferReply((options.getBoolean("visible") ?? true) ? {} : { flags: MessageFlags.Ephemeral });
+		const user = await resolveUser(options.getString("user", true));
+
+		const audit = auditTag(interaction);
+		const result = await updateRestriction(user.id, {
 			active: true,
 			...(seconds !== undefined ? { duration: `${seconds}s` } : {}),
 			privateReason: (reason ? `${reason} — ${audit}` : `Banned by ${audit}`).slice(0, 1000),
 			...(displayReason ? { displayReason: displayReason.slice(0, 400) } : {}),
 		});
 
-		const expires = ExpiryTimestamp(result.gameJoinRestriction ?? {});
+		const expires = expiryTimestamp(result.gameJoinRestriction ?? {});
 		// the private reason stays out of this public confirmation; /banlog shows it
 		const lines = [
 			`**Banned** __${user.name}__ (${user.id}) ` +
 				(seconds !== undefined
-					? `for **${FormatDuration(`${seconds}s`)}**${expires ? `, expires ${expires}` : ""}.`
+					? `for **${formatDuration(`${seconds}s`)}**${expires ? `, expires ${expires}` : ""}.`
 					: "**permanently**."),
 			...(reason ? ["> Private reason recorded — view with /banlog"] : []),
 			...(displayReason ? [`> Reason: ${displayReason}`] : ["> No reason was given"]),

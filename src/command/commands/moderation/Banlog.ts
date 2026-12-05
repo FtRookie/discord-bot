@@ -1,9 +1,9 @@
 import { InteractionContextType } from "discord.js";
 import { Perms } from "../../../discord/Permissions.ts";
-import { ExpiryTimestamp, GetRestriction, ListBanLogs } from "../../../game/OpenCloud.ts";
-import { LookupNames, ResolveUser } from "../../../game/RobloxUsers.ts";
-import { FormatDuration, RelativeTime } from "../../../util/Time.ts";
-import { Command, UserOption } from "../../Command.ts";
+import { expiryTimestamp, getRestriction, listBanLogs } from "../../../game/OpenCloud.ts";
+import { lookupNames, resolveUser } from "../../../game/RobloxUsers.ts";
+import { formatDuration, relativeTime } from "../../../util/Time.ts";
+import { Command, userOption } from "../../Command.ts";
 
 export const Banlog = new Command({
 	name: "banlog",
@@ -13,15 +13,15 @@ export const Banlog = new Command({
 	ephemeral: true, // carries the private moderation reason
 	timeout: 15,
 	options: {
-		user: UserOption({ description: "Filter by Roblox username or user ID", required: false }),
+		user: userOption({ description: "Filter by Roblox username or user ID", required: false }),
 	},
 	async execute(interaction) {
 		const input = interaction.options.getString("user");
-		const user = input ? await ResolveUser(input) : undefined;
+		const user = input ? await resolveUser(input) : undefined;
 
 		const [restriction, { logs = [] }] = await Promise.all([
-			user ? GetRestriction(user.id) : Promise.resolve(undefined),
-			ListBanLogs(user?.id),
+			user ? getRestriction(user.id) : Promise.resolve(undefined),
+			listBanLogs(user?.id),
 		]);
 
 		const idOf = (path: string | undefined) => {
@@ -35,7 +35,7 @@ export const Banlog = new Command({
 				if (id !== undefined) ids.add(id);
 			}
 		}
-		const names = await LookupNames([...ids]);
+		const names = await lookupNames([...ids]);
 		const label = (path: string | undefined) => {
 			const id = idOf(path);
 			if (id === undefined) return "unknown user";
@@ -47,7 +47,7 @@ export const Banlog = new Command({
 		if (user) {
 			const r = restriction?.gameJoinRestriction;
 			const status = r?.active
-				? `**banned** ${r.duration ? `for ${FormatDuration(r.duration)}${ExpiryTimestamp(r) ? `, expires ${ExpiryTimestamp(r)}` : ""}` : "permanently"}`
+				? `**banned** ${r.duration ? `for ${formatDuration(r.duration)}${expiryTimestamp(r) ? `, expires ${expiryTimestamp(r)}` : ""}` : "permanently"}`
 				: "not banned";
 			blocks.push(`**${user.name}** (${user.id}) is currently ${status}.`);
 		}
@@ -61,12 +61,12 @@ export const Banlog = new Command({
 					? "In-game"
 					: "API key";
 			const details = [
-				`by ${moderator} ${RelativeTime(log.createTime)}${log.place ? " (place-level)" : ""}`,
+				`by ${moderator} ${relativeTime(log.createTime)}${log.place ? " (place-level)" : ""}`,
 				...(log.privateReason ? [`reason: ${log.privateReason}`] : []),
 				...(log.displayReason ? [`Public reason: ${log.displayReason}`] : []),
 			];
 			const head = log.active
-				? `**Ban** — ${label(log.user)} for ${FormatDuration(log.duration)}`
+				? `**Ban** — ${label(log.user)} for ${formatDuration(log.duration)}`
 				: `**Unban** — ${label(log.user)}`;
 			blocks.push(`${head}\n> ${details.join("\n> ")}`);
 		}

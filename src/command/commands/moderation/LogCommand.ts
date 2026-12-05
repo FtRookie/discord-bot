@@ -1,5 +1,5 @@
 import { InteractionContextType } from "discord.js";
-import { LogChannel, SetLogChannel } from "../../../discord/Log.ts";
+import { logChannel, setLogChannel } from "../../../discord/Log.ts";
 import { Perms } from "../../../discord/Permissions.ts";
 import { Command } from "../../Command.ts";
 
@@ -14,11 +14,11 @@ export const LogCommand = new Command({
 		const channel = interaction.options.getChannel("channel", true);
 		let content: string;
 		// a toggle, so one command both starts and stops it
-		if (LogChannel() === channel.id) {
-			SetLogChannel(undefined);
+		if (logChannel() === channel.id) {
+			setLogChannel(undefined);
 			content = `Stopped logging to <#${channel.id}>.`;
 		} else {
-			SetLogChannel(channel.id);
+			setLogChannel(channel.id);
 			content =
 				`Logging to <#${channel.id}>: honeypot bans and unbans, deleted and edited messages, and game alerts ` +
 				"(loud audio, low server performance). " +

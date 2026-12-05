@@ -1,11 +1,11 @@
 import { createServer } from "node:http";
-import { Config, Env } from "../src/Config.ts";
-import { SetRefreshToken } from "../src/discord/RefreshToken.ts";
+import { Config, env } from "../src/Config.ts";
+import { setRefreshToken } from "../src/discord/RefreshToken.ts";
 
 // one-time consent flow: register `config.oauth.redirectUri` under the app's OAuth2 settings in the Developer
 // Portal, set DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET, run `bun run authorize`, open the printed URL, approve
-const clientId = Env("DISCORD_CLIENT_ID");
-const clientSecret = Env("DISCORD_CLIENT_SECRET");
+const clientId = env("DISCORD_CLIENT_ID");
+const clientSecret = env("DISCORD_CLIENT_SECRET");
 const { redirectUri, scope } = Config.oauth;
 const { port, pathname } = new URL(redirectUri);
 
@@ -44,7 +44,7 @@ const server = createServer(async (req, res) => {
 	}
 
 	const data = (await token.json()) as { refresh_token: string };
-	SetRefreshToken(data.refresh_token);
+	setRefreshToken(data.refresh_token);
 	console.log("\n2. Saved the refresh token to oauth.json. Done — deploy that file and (re)start the bot.");
 
 	res.writeHead(200).end("Authorized — you can close this tab.");

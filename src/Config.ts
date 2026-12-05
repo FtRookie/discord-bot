@@ -1,5 +1,5 @@
 /** Bun loads .env automatically. */
-export function Env(name: string): string {
+export function env(name: string): string {
 	const value = process.env[name];
 	if (!value) throw new Error(`Missing required env var: ${name}`);
 	return value;
@@ -127,7 +127,7 @@ export const Config = {
 		maxUploadBytes: 8 * 1024 * 1024, // /pixerialize: bounds download and decode work
 		maxSourcePixels: 4096 * 4096, // /pixerialize: guards decode memory
 	},
-	userid: {
+	lookup: {
 		windowMs: 60 * 1000, // rolling window for per-user lookup rate limiting
 		maxLookups: 5, // per window; the owner is exempt
 	},

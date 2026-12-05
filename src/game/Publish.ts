@@ -1,8 +1,8 @@
 import type { Client } from "discord.js";
-import { Config, Env } from "../Config.ts";
-import { ArmChangelog, syncChangelog } from "../discord/Changelog.ts";
-import { LogColor, LogEvent, When } from "../discord/Log.ts";
-import { type KafkaEnvelope, KafkaSubscribe } from "./Kafka.ts";
+import { Config, env } from "../Config.ts";
+import { armChangelog, syncChangelog } from "../discord/Changelog.ts";
+import { LogColor, logEvent, when } from "../discord/Log.ts";
+import { type KafkaEnvelope, kafkaSubscribe } from "./Kafka.ts";
 import { announceAndRestart, defaultRestartText, resumePendingRestart } from "./Restart.ts";
 
 let lastPlaceUpdate: number | undefined;
@@ -13,7 +13,7 @@ const defaultFlags: PublishFlags = { announce: true, restart: true };
 export type PublishEvent = { version: number; placeId: number; flags: PublishFlags; restartText: string };
 
 // game.publish message from npm run publish
-export function PublishFromKafka(envelope: KafkaEnvelope): PublishEvent | undefined {
+export function publishFromKafka(envelope: KafkaEnvelope): PublishEvent | undefined {
 	const data = envelope.data as {
 		version?: unknown;
 		placeId?: unknown;
@@ -40,18 +40,18 @@ let pollPublishAt = 0;
 const seenPublishEvents: string[] = [];
 
 // reason to skip, or undefined to act
-export function SkipPublishEvent(now: number, eventAt: number, pollActedAt: number): string | undefined {
+export function skipPublishEvent(now: number, eventAt: number, pollActedAt: number): string | undefined {
 	// a read-back after a reconnect can carry a publish long since handled
 	if (now - eventAt > Config.publish.matchMs) return "too old";
 	if (now - pollActedAt <= Config.publish.matchMs) return "the poll already acted on it";
 	return undefined;
 }
 
-export function PollActs(detectedAt: number, eventActedAt: number): boolean {
+export function pollActs(detectedAt: number, eventActedAt: number): boolean {
 	return Math.abs(eventActedAt - detectedAt) > Config.publish.matchMs;
 }
 
-export function StartWatchers(client: Client) {
+export function startWatchers(client: Client) {
 	const every = (name: string, fn: () => Promise<void>) => {
 		const run = async () => {
 			try {
@@ -69,14 +69,14 @@ export function StartWatchers(client: Client) {
 
 	// npm run publish reports each deploy with its flags, so it is acted on at once and as asked; the poll above
 	// stays for publishes that skip the script, such as File > Publish in Studio
-	KafkaSubscribe(["game.publish"], (envelope) => {
-		const publish = PublishFromKafka(envelope);
+	kafkaSubscribe(["game.publish"], (envelope) => {
+		const publish = publishFromKafka(envelope);
 		if (!publish || seenPublishEvents.includes(envelope.eventId)) return;
 		seenPublishEvents.push(envelope.eventId);
 		if (seenPublishEvents.length > 50) seenPublishEvents.shift();
 
 		if (String(publish.placeId) !== Config.roblox.placeId) return;
-		const skip = SkipPublishEvent(Date.now(), envelope.at, pollPublishAt);
+		const skip = skipPublishEvent(Date.now(), envelope.at, pollPublishAt);
 		if (skip) {
 			console.log(`[publish] version ${publish.version} from game.publish ignored: ${skip}`);
 			return;
@@ -103,13 +103,13 @@ function onPublish(
 	restartText = defaultRestartText,
 ) {
 	// no announcement also closes a window a previous publish left open, so nothing is posted on the back of this one
-	ArmChangelog(flags.announce, publishedAt);
+	armChangelog(flags.announce, publishedAt);
 	console.log(
 		`[publish] ${source} — announcements ${flags.announce ? "armed" : "skipped"}, ` +
 			`restart ${flags.restart ? "scheduled" : "skipped"}`,
 	);
-	void LogEvent("Game update detected", LogColor.System, [
-		`Published ${When(publishedAt)}, from ${source}.`,
+	void logEvent("Game update detected", LogColor.System, [
+		`Published ${when(publishedAt)}, from ${source}.`,
 		flags.restart ? "Outdated servers get a warning, then a restart." : "No restart: the publish asked for none.",
 		...(flags.announce ? [] : ["No changelog announcement: the publish asked for none."]),
 	]);
@@ -120,7 +120,8 @@ function onPublish(
 async function checkGamePublish(client: Client) {
 	const { universeId, placeId } = Config.roblox;
 	const res = await fetch(`https://apis.roblox.com/cloud/v2/universes/${universeId}/places/${placeId}`, {
-		headers: { "x-api-key": Env("ROBLOX_API_KEY") },
+		headers: { "x-api-key": env("ROBLOX_API_KEY") },
+		signal: AbortSignal.timeout(20_000),
 	});
 	if (!res.ok) throw new Error(`Roblox API responded ${res.status}`);
 
@@ -137,7 +138,7 @@ async function checkGamePublish(client: Client) {
 	const detectedAt = Date.now();
 	console.log(`[publish] place updated ${place.updateTime} — waiting for its game.publish event`);
 	setTimeout(() => {
-		if (!PollActs(detectedAt, kafkaPublishAt)) return;
+		if (!pollActs(detectedAt, kafkaPublishAt)) return;
 		// no event: a Studio publish, or the script's report failed or never reached the bot. Its flags are unknown
 		pollPublishAt = Date.now();
 		onPublish(client, updatedAt, defaultFlags, "the Roblox poll, no game.publish event arrived");

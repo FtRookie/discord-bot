@@ -14,7 +14,7 @@ async function usersFetch<T>(url: string, body?: unknown): Promise<T> {
 }
 
 /** Numeric user ID or username (leading @ tolerated). */
-export async function ResolveUser(input: string): Promise<RobloxUser> {
+export async function resolveUser(input: string): Promise<RobloxUser> {
 	const query = input.trim().replace(/^@/, "");
 	if (/^\d+$/.test(query)) {
 		try {
@@ -38,7 +38,7 @@ export async function ResolveUser(input: string): Promise<RobloxUser> {
 }
 
 /** Names are cosmetic; on lookup failure fall back to raw IDs. */
-export async function LookupNames(ids: number[]): Promise<Map<number, string>> {
+export async function lookupNames(ids: number[]): Promise<Map<number, string>> {
 	if (ids.length === 0) return new Map();
 	try {
 		const { data } = await usersFetch<{ data: RobloxUser[] }>("https://users.roblox.com/v1/users", {

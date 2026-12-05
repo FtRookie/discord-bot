@@ -51,7 +51,7 @@ const cancel = (page: Page | undefined) => {
 const payload = (body: PageBody) => ({ content: body.content, files: body.files ?? [], attachments: [] });
 
 /** Renders `pages` under ◀ ▶ controls on an already-deferred reply; a single page is sent plain. */
-export async function Paginate(interaction: ChatInputCommandInteraction, pages: Page[]): Promise<void> {
+export async function paginate(interaction: ChatInputCommandInteraction, pages: Page[]): Promise<void> {
 	const first = pages[0] ?? "_Nothing to show._";
 	if (pages.length <= 1) {
 		const now = bodyNow(first);

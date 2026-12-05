@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Config } from "../Config.ts";
 import { UserError } from "../util/Errors.ts";
-import { AckFromKafka } from "./Acks.ts";
-import { CommandsSince, CreateCommand, PublishAndCollect, PublishCommand, ToKafkaCommand } from "./GameCommands.ts";
+import { ackFromKafka } from "./Acks.ts";
+import { commandsSince, createCommand, publishAndCollect, publishCommand, toKafkaCommand } from "./GameCommands.ts";
 
 const realFetch = globalThis.fetch;
 let urls: string[] = [];
@@ -34,8 +34,8 @@ describe("commands go to Kafka as well as MessagingService", () => {
 	});
 
 	test("a command becomes a bot.command message: id is the eventId, issuedAt the timestamp", () => {
-		const command = CreateCommand("kick", { userId: 1 }, "job");
-		expect(ToKafkaCommand(command)).toEqual({
+		const command = createCommand("kick", { userId: 1 }, "job");
+		expect(toKafkaCommand(command)).toEqual({
 			eventId: command.id,
 			topic: "bot.command",
 			at: command.issuedAt,
@@ -46,25 +46,25 @@ describe("commands go to Kafka as well as MessagingService", () => {
 	test("without KAFKA_TOKEN only the push is sent", async () => {
 		delete process.env.KAFKA_TOKEN;
 		respond(200, accepted);
-		await PublishCommand(CreateCommand("ping"));
+		await publishCommand(createCommand("ping"));
 		expect(urls.some((url) => url.startsWith(Config.kafka.baseUrl))).toBe(false);
 		expect(urls).toHaveLength(1);
 	});
 
 	test("with KAFKA_TOKEN both paths are sent", async () => {
 		respond(200, accepted);
-		const command = CreateCommand("ping");
-		await PublishCommand(command);
+		const command = createCommand("ping");
+		await publishCommand(command);
 		expect(urls).toContain(`${Config.kafka.baseUrl}/messages`);
-		expect(kafkaBodies).toEqual([{ messages: [JSON.parse(JSON.stringify(ToKafkaCommand(command)))] }]);
+		expect(kafkaBodies).toEqual([{ messages: [JSON.parse(JSON.stringify(toKafkaCommand(command)))] }]);
 	});
 
 	test("one path taking it is enough", async () => {
 		respond(500, accepted);
-		await PublishCommand(CreateCommand("ping"));
+		await publishCommand(createCommand("ping"));
 
 		respond(200, { status: 503, body: { error: "down", err_type: "KAFKA_UNAVAILABLE" } });
-		await PublishCommand(CreateCommand("ping"));
+		await publishCommand(createCommand("ping"));
 	});
 
 	test("both failing throws, and a rejected message counts as a failure", async () => {
@@ -72,25 +72,25 @@ describe("commands go to Kafka as well as MessagingService", () => {
 			status: 200,
 			body: { status: "ok", accepted: 0, duplicates: 0, rejected: [{ eventId: "x", error: "no" }] },
 		});
-		expect(PublishCommand(CreateCommand("ping"))).rejects.toBeDefined();
+		expect(publishCommand(createCommand("ping"))).rejects.toBeDefined();
 	});
 
 	test("a command a moderator waits on is withdrawn when both fail, and the reply says it was not sent", async () => {
 		respond(500, { status: 503, body: { error: "down", err_type: "KAFKA_UNAVAILABLE" } });
-		const command = CreateCommand("kick", { userId: 1 }, "job");
-		expect(CommandsSince(0).some((c) => c.id === command.id)).toBe(true);
+		const command = createCommand("kick", { userId: 1 }, "job");
+		expect(commandsSince(0).some((c) => c.id === command.id)).toBe(true);
 
-		const error = await PublishAndCollect(command).catch((err: unknown) => err);
+		const error = await publishAndCollect(command).catch((err: unknown) => err);
 		expect(error).toBeInstanceOf(UserError);
 		expect((error as Error).message).toContain("It was not sent");
-		expect(CommandsSince(0).some((c) => c.id === command.id)).toBe(false);
+		expect(commandsSince(0).some((c) => c.id === command.id)).toBe(false);
 	});
 
 	test("a command nobody waits on stays queued when both fail, for the catch-up poll", async () => {
 		respond(500, { status: 503, body: { error: "down", err_type: "KAFKA_UNAVAILABLE" } });
-		const command = CreateCommand("refreshPlayer", { userId: 1 });
-		await PublishCommand(command).catch(() => {});
-		expect(CommandsSince(0).some((c) => c.id === command.id)).toBe(true);
+		const command = createCommand("refreshPlayer", { userId: 1 });
+		await publishCommand(command).catch(() => {});
+		expect(commandsSince(0).some((c) => c.id === command.id)).toBe(true);
 	});
 });
 
@@ -104,7 +104,7 @@ describe("acknowledgements read from Kafka", () => {
 			roster: ["a", "b"],
 		};
 		expect(
-			AckFromKafka({
+			ackFromKafka({
 				eventId: "e",
 				topic: "game.command_execution",
 				at: 0,
@@ -118,14 +118,14 @@ describe("acknowledgements read from Kafka", () => {
 	});
 
 	test("an envelope without a server is not an acknowledgement", () => {
-		expect(AckFromKafka({ eventId: "e", topic: "game.command_execution", at: 0, data: {} })).toBeUndefined();
+		expect(ackFromKafka({ eventId: "e", topic: "game.command_execution", at: 0, data: {} })).toBeUndefined();
 	});
 
 	test("an acknowledgement without a command id or roster is dropped", () => {
 		const server = { jobId: "a", placeVersion: 1 };
 		const envelope = (data: unknown) => ({ eventId: "e", topic: "game.command_execution", at: 0, server, data });
-		expect(AckFromKafka(envelope({ outcome: "Success", roster: [] }))).toBeUndefined();
-		expect(AckFromKafka(envelope({ commandId: "cmd", outcome: "Success" }))).toBeUndefined();
-		expect(AckFromKafka(envelope(null))).toBeUndefined();
+		expect(ackFromKafka(envelope({ outcome: "Success", roster: [] }))).toBeUndefined();
+		expect(ackFromKafka(envelope({ commandId: "cmd", outcome: "Success" }))).toBeUndefined();
+		expect(ackFromKafka(envelope(null))).toBeUndefined();
 	});
 });

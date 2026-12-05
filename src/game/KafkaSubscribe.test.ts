@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { Config } from "../Config.ts";
-import { type KafkaEnvelope, KafkaSubscribe } from "./Kafka.ts";
+import { type KafkaEnvelope, kafkaSubscribe } from "./Kafka.ts";
 
 const envelope = (eventId: string): KafkaEnvelope => ({ eventId, topic: "t", at: 1, data: {} });
 
@@ -44,7 +44,7 @@ afterAll(() => {
 
 test("bad frames and a throwing handler skip one message each; a failing read-back is retried", async () => {
 	const seen: string[] = [];
-	KafkaSubscribe(
+	kafkaSubscribe(
 		["t"],
 		(message) => {
 			if (message.eventId === "throws") throw new Error("handler bug");
