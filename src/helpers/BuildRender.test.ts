@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { gzipSync } from "node:zlib";
-import { NearestFirst, ParseBuildsUpload, RenderPlots, type UploadedPlot } from "./BuildRender.ts";
+import { ParseBuildsUpload, RenderPlots } from "./BuildRender.ts";
 import { DropBuilds, ExpectBuilds, RecordBuilds, WaitBuilds } from "./BuildUploads.ts";
 
 const origin = (z: number) => [359, -16383, z, 1, 0, 0, 0, 1, 0, 0, 0, 1];
@@ -17,11 +17,6 @@ describe("builds uploads", () => {
 		);
 		if (typeof parsed === "string") throw new Error(parsed);
 		expect(parsed.plots[0]?.blocks).toHaveLength(1);
-	});
-
-	test("plots are listed nearest the camera first", () => {
-		const plots = [0, -147, 147].map((z, i) => ({ ownerId: i, origin: origin(z), blocks: [] }) as UploadedPlot);
-		expect(NearestFirst(plots).map((p) => p.ownerId)).toEqual([2, 0, 1]);
 	});
 
 	test("renders a PNG, and names the blocks it has no model for", () => {

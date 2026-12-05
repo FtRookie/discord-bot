@@ -1,7 +1,7 @@
 import { AttachmentBuilder, InteractionContextType } from "discord.js";
 import { Config } from "../../../Config.ts";
 import { type CommandAck, TargetedVerdict } from "../../../helpers/AckServer.ts";
-import { NearestFirst, type UploadedPlot } from "../../../helpers/BuildRender.ts";
+import type { UploadedPlot } from "../../../helpers/BuildRender.ts";
 import type { RenderReply, RenderRequest } from "../../../helpers/BuildRenderWorker.ts";
 import { DropBuilds, ExpectBuilds, type ServerBuilds, WaitBuilds } from "../../../helpers/BuildUploads.ts";
 import { CreateCommand, PublishAndCollect } from "../../../helpers/GameCommands.ts";
@@ -12,7 +12,7 @@ import { Command, UserOption } from "../../Command.ts";
 
 export const Builds = new Command({
 	name: "builds",
-	description: "Pictures of what everyone has built, one page per live server",
+	description: "Pictures of what everyone has built, one page per player, live servers only",
 	permissions: Perms.Inspect,
 	contexts: InteractionContextType.Guild,
 	ephemeral: true,
@@ -64,27 +64,36 @@ export const Builds = new Command({
 					`\`${a.jobId}\` ${a.outcome === "Fail" ? "errored" : "refused"}: ${a.response ?? "no reason given"}`,
 			);
 
-		// one render at a time, in page order, so the first page is ready first and the box is never saturated
+		// one render at a time, so a page opened next is not slowed by every other and the box is never saturated
 		let queue: Promise<unknown> = Promise.resolve();
-		const pages: Page[] = answering.map((ack, index) => {
-			const heading = `**Server ${index + 1} / ${answering.length}** \`${ack.jobId}\` [${ack.kind ?? "?"}]`;
+		const pages: Page[] = answering.flatMap((ack, index): Page[] => {
+			const server = `**Server ${index + 1} / ${answering.length}** \`${ack.jobId}\` [${ack.kind ?? "?"}]`;
 			const upload = uploads.get(ack.jobId);
-			const footer = index === answering.length - 1 && failures.length > 0 ? `\n${failures.join("\n")}` : "";
-			if (!upload) return `${heading}\nSaid yes, but its upload never arrived.${footer}`;
+			if (!upload) return [`${server}\nSaid yes, but its upload never arrived.`];
 
-			const plots = upload.plots.filter((p) => p.blocks.length > 0);
-			if (plots.length === 0) return `${heading}\nNothing built on ${upload.plots.length} plot(s).${footer}`;
+			const plots = upload.plots
+				.filter((p) => p.blocks.length > 0)
+				.sort((a, b) => b.blocks.length - a.blocks.length);
+			if (plots.length === 0) return [`${server}\nNothing built on ${upload.plots.length} plot(s).`];
 
-			const pending = queue.then(() => picture(heading, plots, upload, names, footer));
-			queue = pending.catch(() => {});
-			return { pending, loading: `${heading}\nRendering ${count(plots)} block(s)…` };
+			return plots.map((plot, i) => {
+				const heading = `${server} · plot ${i + 1} / ${plots.length}`;
+				const text = plotText(heading, plot, upload, names);
+				return {
+					make: () => {
+						const made = queue.then(() => picture(text, plot));
+						queue = made.catch(() => {});
+						return made;
+					},
+					loading: `${text}\nRendering…`,
+				};
+			});
 		});
+		if (failures.length > 0) pages.push(failures.join("\n").slice(0, 2000));
 
 		await Paginate(interaction, pages);
 	},
 });
-
-const count = (plots: UploadedPlot[]) => plots.reduce((sum, p) => sum + p.blocks.length, 0);
 
 /** The plot's block ids, most used first with their counts, cut to `budget` characters with the rest counted */
 function blockList(plot: UploadedPlot, budget: number): string {
@@ -105,34 +114,31 @@ function blockList(plot: UploadedPlot, budget: number): string {
 	return [...kept, `+${dropped} more`].join(", ");
 }
 
-async function picture(
-	heading: string,
-	plots: UploadedPlot[],
-	upload: ServerBuilds,
-	names: Map<number, string>,
-	footer: string,
-): Promise<PageBody> {
-	const reply = await renderOffThread({ plots });
-	if ("error" in reply) return { content: `${heading}\nCould not render: ${reply.error}${footer}` };
-
+/** One player's page without the picture, so it can be shown while the render waits or runs */
+function plotText(heading: string, plot: UploadedPlot, upload: ServerBuilds, names: Map<number, string>): string {
+	const owner = `__${names.get(plot.ownerId) ?? "?"}__ (\`${plot.ownerId}\`) — ${plot.blocks.length} block(s)`;
 	const notes = [
 		upload.missing > 0
-			? `${upload.missing} of this server's uploads never arrived, so some blocks are missing.`
+			? `${upload.missing} of this server's uploads never arrived, so some blocks may be missing.`
 			: "",
-		upload.truncated > 0 ? `${upload.truncated} block(s) over the game's cap were left out.` : "",
-		reply.stats.unknown.length > 0 ? `Not drawn, too new for the bot: ${reply.stats.unknown.join(", ")}.` : "",
+		upload.truncated > 0 ? `${upload.truncated} block(s) over the game's per-server cap were left out.` : "",
 	].filter((n) => n);
-	// the block lists share what is left of Discord's 2,000 characters once everything else is in
-	const fixed = [heading, "Plots, nearest first:", ...notes].join("\n").length + footer.length;
-	const each = Math.floor((1990 - fixed) / plots.length);
-	const rows = NearestFirst(plots).map((p, i) => {
-		const head = `${i + 1}. __${names.get(p.ownerId) ?? p.ownerId}__ — ${p.blocks.length} block(s): `;
-		return head + blockList(p, each - head.length - 1);
-	});
-	const content = [heading, "Plots, nearest first:", ...rows, ...notes].join("\n") + footer;
+	// the block list gets what is left of Discord's 2,000 characters, keeping room for the line the render adds
+	const fixed = [heading, owner, ...notes].join("\n").length + 1 + RENDER_LINE;
+	return [heading, owner, blockList(plot, 2000 - fixed), ...notes].join("\n");
+}
+
+const RENDER_LINE = 200;
+
+async function picture(text: string, plot: UploadedPlot): Promise<PageBody> {
+	const reply = await renderOffThread({ plots: [plot] });
+	if ("error" in reply) return { content: `${text}\nCould not render: ${reply.error}`.slice(0, 2000) };
+
+	const unknown =
+		reply.stats.unknown.length > 0 ? `\nNot drawn, too new for the bot: ${reply.stats.unknown.join(", ")}.` : "";
 	return {
-		content: content.slice(0, 2000),
-		files: [new AttachmentBuilder(Buffer.from(reply.png), { name: "builds.png" })],
+		content: `${text}${unknown}`.slice(0, 2000),
+		files: [new AttachmentBuilder(Buffer.from(reply.png), { name: "build.png" })],
 	};
 }
 

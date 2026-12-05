@@ -102,7 +102,8 @@ body (DevForum, for `PostAsync`; the docs give no figure); a plot spread over po
 joins them back by `ownerId`. That half skips Kafka because topics are schema-checked with 2000-character
 strings, far short of a build. With `userId`, only that player's plot is sent, and a server without it answers
 `Nothing`. The bot waits up to `builds.uploadWaitMs` past the acknowledgement window for every post of each
-server that said yes, then renders one page per server (`BuildRender.ts`, on a worker thread).
+server that said yes. Each player's plot is a page of its own, rendered when it is first shown or is next
+(`BuildRender.ts`, on a worker thread).
 
 #### Build pictures: the baked assets
 
@@ -247,7 +248,7 @@ publish poll re-seeds on boot, so it would never be re-detected.
 | `src/commands/Servers.ts` | `/servers` → `ping` probe, reporting confirmed-live and peer-attested separately |
 | `src/commands/Announce.ts` | `/announce` → `announce` command; `duration`→`ttl`, optional `target` jobId, broadcast vs targeted reply |
 | `src/commands/moderation/Kick.ts` | `/kick` → targeted `kick` command; reports the outcome via `targetedVerdict` |
-| `src/command/commands/moderation/Builds.ts` | `/builds` → `builds` command (optional `target` jobId, `player`), one page per answering server: its plots pictured, each owner with their block counts |
+| `src/command/commands/moderation/Builds.ts` | `/builds` → `builds` command (optional `target` jobId, `player`), one page per player with a build: their plot pictured, with their block counts |
 | `src/helpers/BuildUploads.ts` | `/ack/:id/builds` uploads: gunzip, validation, joining a server's posts, waiting |
 | `src/helpers/BuildRender.ts`, `BuildRenderWorker.ts` | the software renderer over `assets/builds/`, and the worker thread it runs on |
 | `scripts/bake-build-assets.ts` | `assets/builds/` from an export of the game (see "Build pictures") |

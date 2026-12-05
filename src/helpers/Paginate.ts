@@ -5,17 +5,31 @@ import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ComponentType } from "dis
 const PAGE_TIMEOUT_MS = 10 * 60 * 1000;
 
 export type PageBody = { content: string; files?: AttachmentBuilder[] };
-/** Text, a message with attachments, or one still being made: a pending page shows `loading` until it settles */
-export type Page = string | PageBody | { pending: Promise<PageBody>; loading: string };
+/**
+ * Text, a message with attachments, or one made on demand: `make` runs the first time the page is shown or is
+ * next after the one shown, and the page shows `loading` until it settles
+ */
+export type LazyPage = { make: () => Promise<PageBody>; loading: string };
+export type Page = string | PageBody | LazyPage;
 
-const settled = new WeakMap<Promise<PageBody>, PageBody>();
+const started = new WeakMap<LazyPage, Promise<PageBody>>();
+const settled = new WeakMap<LazyPage, PageBody>();
 const bodyNow = (page: Page): PageBody | undefined =>
-	typeof page === "string" ? { content: page } : "pending" in page ? settled.get(page.pending) : page;
-const bodyLater = async (page: Page): Promise<PageBody> => {
-	if (typeof page === "string") return { content: page };
-	if (!("pending" in page)) return page;
-	const body = await page.pending.catch((err) => ({ content: `${page.loading}\nFailed: ${err}` }));
-	settled.set(page.pending, body);
+	typeof page === "string" ? { content: page } : "make" in page ? settled.get(page) : page;
+const bodyLater = (page: Page): Promise<PageBody> => {
+	if (typeof page === "string") return Promise.resolve({ content: page });
+	if (!("make" in page)) return Promise.resolve(page);
+	let body = started.get(page);
+	if (!body) {
+		body = page
+			.make()
+			.catch((err) => ({ content: `${page.loading}\nFailed: ${err}` }))
+			.then((made) => {
+				settled.set(page, made);
+				return made;
+			});
+		started.set(page, body);
+	}
 	return body;
 };
 // attachments: [] drops the previous page's files; a page without any must not keep showing them
@@ -30,7 +44,7 @@ export async function Paginate(interaction: ChatInputCommandInteraction, pages: 
 	const first = pages[0] ?? "_Nothing to show._";
 	if (pages.length <= 1) {
 		const now = bodyNow(first);
-		if (!now && typeof first === "object" && "pending" in first)
+		if (!now && typeof first === "object" && "make" in first)
 			await interaction.editReply({ content: first.loading, allowedMentions: { parse: [] } });
 		await interaction.editReply({ ...payload(await bodyLater(first)), allowedMentions: { parse: [] } });
 		return;
@@ -67,14 +81,18 @@ export async function Paginate(interaction: ChatInputCommandInteraction, pages: 
 		components: [controls(page, true)],
 		allowedMentions: { parse: [] },
 	});
-	// a page still pending when shown replaces its loading line once done, unless the user has moved on by then
+	// a page still pending when shown replaces its loading line once done, unless the user has moved on by then;
+	// the next page is started too, so paging forward rarely waits
 	const fillIn = (index: number) => {
+		const next = pages[index + 1];
 		const p = pages[index] ?? first;
-		if (bodyNow(p)) return;
-		void bodyLater(p).then((body) => {
-			if (page !== index) return;
-			return interaction.editReply({ ...payload(body), components: [controls(index, true)] });
-		});
+		if (!bodyNow(p)) {
+			void bodyLater(p).then((body) => {
+				if (page !== index) return;
+				return interaction.editReply({ ...payload(body), components: [controls(index, true)] });
+			});
+		}
+		if (next) void bodyLater(next);
 	};
 	fillIn(page);
 

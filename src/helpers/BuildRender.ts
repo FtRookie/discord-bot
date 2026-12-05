@@ -580,13 +580,6 @@ function scaleOf(block: SaveBlock): Vec {
 const channel = (v: unknown, fallback: number) => (isNum(v) ? Math.max(0, Math.min(255, Math.round(v))) : fallback);
 
 const CAMERA_AZIMUTH = 325; // degrees: looking along the row of plots, the way a player sees them from the road
-/** `plots` from the one drawn nearest the viewer to the one furthest back, as the picture shows them */
-export function NearestFirst(plots: UploadedPlot[]): UploadedPlot[] {
-	const az = (CAMERA_AZIMUTH * Math.PI) / 180;
-	const depth = (p: UploadedPlot) => p.origin[0]! * Math.sin(az) + p.origin[2]! * Math.cos(az);
-	return [...plots].sort((a, b) => depth(b) - depth(a));
-}
-
 const MAX_W = 1600;
 const MAX_H = 1000;
 
