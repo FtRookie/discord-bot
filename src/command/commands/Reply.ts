@@ -1,4 +1,4 @@
-import { Replies } from "../../helpers/Replies.ts";
+import { Replies } from "../../responses/Replies.ts";
 import { KeywordCommand } from "../KeywordCommand.ts";
 
 export const Reply = KeywordCommand({

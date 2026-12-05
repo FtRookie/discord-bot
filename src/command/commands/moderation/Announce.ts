@@ -1,11 +1,11 @@
 import { InteractionContextType } from "discord.js";
 import { Config } from "../../../Config.ts";
-import type { CommandAck } from "../../../helpers/AckServer.ts";
-import { TargetedVerdict } from "../../../helpers/AckServer.ts";
-import { BlockedWord, Screen } from "../../../helpers/Filter.ts";
-import { CreateCommand, PublishAndCollect } from "../../../helpers/GameCommands.ts";
-import { Perms } from "../../../helpers/Permissions.ts";
-import { UserError } from "../../../helpers/Roblox.ts";
+import { Perms } from "../../../discord/Permissions.ts";
+import type { CommandAck } from "../../../game/Acks.ts";
+import { TargetedVerdict } from "../../../game/Acks.ts";
+import { CreateCommand, PublishAndCollect } from "../../../game/GameCommands.ts";
+import { UserError } from "../../../util/Errors.ts";
+import { BlockedWord, Screen } from "../../../util/Filter.ts";
 import { Command } from "../../Command.ts";
 
 // capped, so a wide failure can't overflow Discord's message limit
@@ -67,7 +67,6 @@ export const Announce = new Command({
 	},
 });
 
-/** Process for an all-servers announcement */
 function broadcastReply(acks: CommandAck[], scope: string, text: string): string {
 	const shown = acks.filter((a) => a.outcome === "Success").length;
 	const failed = acks.filter((a) => a.outcome === "Fail");
@@ -83,7 +82,6 @@ function broadcastReply(acks: CommandAck[], scope: string, text: string): string
 	return lines.join("\n");
 }
 
-/** Process for a single target announcement */
 function targetedReply(acks: CommandAck[], target: string, scope: string): string {
 	const verdict = TargetedVerdict(acks);
 	switch (verdict.kind) {

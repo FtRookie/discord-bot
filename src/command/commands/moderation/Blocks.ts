@@ -1,7 +1,7 @@
 import { InteractionContextType } from "discord.js";
-import { GetBlockGrants, GrantBlock, RefreshPlayer } from "../../../helpers/Grants.ts";
-import { Perms } from "../../../helpers/Permissions.ts";
-import { ResolveUser } from "../../../helpers/Roblox.ts";
+import { Perms } from "../../../discord/Permissions.ts";
+import { GetBlockGrants, GrantBlock, RefreshPlayer } from "../../../game/Grants.ts";
+import { ResolveUser } from "../../../game/RobloxUsers.ts";
 import { Command, UserOption } from "../../Command.ts";
 
 export const Blocks = new Command({

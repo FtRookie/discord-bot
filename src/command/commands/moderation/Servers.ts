@@ -1,10 +1,10 @@
 import { InteractionContextType } from "discord.js";
 import { Config } from "../../../Config.ts";
-import type { CommandAck } from "../../../helpers/AckServer.ts";
-import { KnownServers } from "../../../helpers/AckServer.ts";
-import { CreateCommand, PublishAndCollect } from "../../../helpers/GameCommands.ts";
-import { Paginate } from "../../../helpers/Paginate.ts";
-import { Perms } from "../../../helpers/Permissions.ts";
+import { Paginate } from "../../../discord/Paginate.ts";
+import { Perms } from "../../../discord/Permissions.ts";
+import type { CommandAck } from "../../../game/Acks.ts";
+import { KnownServers } from "../../../game/Acks.ts";
+import { CreateCommand, PublishAndCollect } from "../../../game/GameCommands.ts";
 import { Command } from "../../Command.ts";
 
 const SERVERS_PER_PAGE = 10; // a shorter list stays one button-less message, a longer one paginates
@@ -29,7 +29,6 @@ export const Servers = new Command({
 	},
 });
 
-/** The whole reply, as pages. `settled` distinguishes the final list from one still filling in. */
 function render(acks: CommandAck[], settled: boolean): string[] {
 	const answered = new Set(acks.map((ack) => ack.jobId));
 	const silent = [...KnownServers(acks)].filter((jobId) => !answered.has(jobId));
@@ -70,11 +69,8 @@ function chunk<T>(items: T[], size: number): T[][] {
 	return groups;
 }
 
-/**
- * Lines as a code block fitting `budget` characters, with the overflow replaced by a count. Budgeting against
- * a character limit rather than a fixed row count holds however long a jobId turns out to be.
- */
 function block(lines: string[], budget: number): string {
+	// chars, not rows: holds for any jobId length
 	const overflow = (dropped: number) => `…and ${dropped} more`;
 	const kept: string[] = [];
 	let used = "```\n\n```".length + overflow(lines.length).length;

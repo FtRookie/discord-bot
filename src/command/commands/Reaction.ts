@@ -1,4 +1,4 @@
-import { Reactions } from "../../helpers/Reactions.ts";
+import { Reactions } from "../../responses/Reactions.ts";
 import { KeywordCommand } from "../KeywordCommand.ts";
 
 export const Reaction = KeywordCommand({

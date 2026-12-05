@@ -39,16 +39,22 @@ on Bun.
 - [Biome](https://biomejs.dev) — formatting + linting
 
 Deliberately dependency-light and wrapper-free — e.g. the PNG encoder in
-`src/helpers/Image.ts` is hand-rolled on `node:zlib`.
+`src/util/Image.ts` is hand-rolled on `node:zlib`.
 
 ## Layout
 
 ```
 src/
-  index.ts       entry: client + event handlers
+  index.ts       entry: client, startup, event registration
   Config.ts      non-secret config (channel/guild/game IDs, poll intervals)
-  commands/      slash commands — Command.ts base, moderation/, tools/
-  helpers/       Roblox API, GitHub/Roblox watchers, image, reactions
+  command/       slash commands — Command.ts base, Dispatch.ts, commands/moderation/, commands/tools/
+  game/          game servers: Open Cloud, Roblox users, Kafka, command channel and acks, database grants,
+                 alerts, publish detection, restart rollout
+    builds/      /builds uploads and renderer
+  discord/       guild features: log channel, message and command logs, changelog, permissions, honeypot,
+                 voice rooms, reminders, pagination
+  responses/     keyword and phrase auto-replies, MessageResponder.ts
+  util/          database, rate limits, errors, time, string matching, word filter, images, rich text, WARP proxy
 ```
 
 ## Running it

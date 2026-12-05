@@ -1,8 +1,9 @@
 import { InteractionContextType, MessageFlags } from "discord.js";
-import { Perms } from "../../helpers/Permissions.ts";
-import { AddPhraseResponse, PhraseResponses, RemovePhraseResponse } from "../../helpers/PhraseResponses.ts";
-import { FormatDuration, ParseDurationSeconds, UserError } from "../../helpers/Roblox.ts";
-import { Match, MatchPreset } from "../../helpers/StringMatch.ts";
+import { Perms } from "../../discord/Permissions.ts";
+import { AddPhraseResponse, PhraseResponses, RemovePhraseResponse } from "../../responses/PhraseResponses.ts";
+import { UserError } from "../../util/Errors.ts";
+import { Match, MatchPreset } from "../../util/StringMatch.ts";
+import { FormatDuration, ParseDurationSeconds } from "../../util/Time.ts";
 import { Command } from "../Command.ts";
 
 // the /phrase-response override string is one 1/0 per flag, left to right, in this order

@@ -1,13 +1,9 @@
 import { InteractionContextType, MessageFlags } from "discord.js";
-import { BlockedWord, Screen } from "../../../helpers/Filter.ts";
-import { Perms } from "../../../helpers/Permissions.ts";
-import {
-	ExpiryTimestamp,
-	FormatDuration,
-	ParseDurationSeconds,
-	ResolveUser,
-	UpdateRestriction,
-} from "../../../helpers/Roblox.ts";
+import { Perms } from "../../../discord/Permissions.ts";
+import { ExpiryTimestamp, UpdateRestriction } from "../../../game/OpenCloud.ts";
+import { ResolveUser } from "../../../game/RobloxUsers.ts";
+import { BlockedWord, Screen } from "../../../util/Filter.ts";
+import { FormatDuration, ParseDurationSeconds } from "../../../util/Time.ts";
 import { AuditTag, Command, UserOption } from "../../Command.ts";
 
 const PERMANENT_WORDS = ["perm", "permanent", "forever"];

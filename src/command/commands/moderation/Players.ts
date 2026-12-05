@@ -1,10 +1,10 @@
 import { InteractionContextType } from "discord.js";
 import { Config } from "../../../Config.ts";
-import type { CommandAck } from "../../../helpers/AckServer.ts";
-import { TargetedVerdict } from "../../../helpers/AckServer.ts";
-import { CreateCommand, PublishAndCollect } from "../../../helpers/GameCommands.ts";
-import { Paginate } from "../../../helpers/Paginate.ts";
-import { Perms } from "../../../helpers/Permissions.ts";
+import { Paginate } from "../../../discord/Paginate.ts";
+import { Perms } from "../../../discord/Permissions.ts";
+import type { CommandAck } from "../../../game/Acks.ts";
+import { TargetedVerdict } from "../../../game/Acks.ts";
+import { CreateCommand, PublishAndCollect } from "../../../game/GameCommands.ts";
 import { Command } from "../../Command.ts";
 
 const PAGE_BODY_LIMIT = 1800; // leaves room for the heading and code fences under Discord's 2000-char limit
@@ -19,7 +19,7 @@ function tree(ack: CommandAck): string[] {
 	return [header, ...names.map((name, i) => `${i === names.length - 1 ? "└─" : "├─"} ${name}`)];
 }
 
-/** A server holds ≤10 players, so its tree always fits one page and is never split across two. */
+// a server holds ≤10 players, so its tree always fits one page and is never split
 function pagesFor(servers: CommandAck[], heading: string): string[] {
 	const pages: string[][] = [];
 	let current: string[] = [];
@@ -97,7 +97,6 @@ export const Players = new Command({
 	},
 });
 
-/** `settled` distinguishes the final count from one still filling in. */
 function heading(live: CommandAck[], acks: CommandAck[], settled: boolean): string {
 	const total = live.reduce((sum, a) => sum + namesOf(a).length, 0);
 	const stale = acks.filter((a) => a.outcome === "Unsupported").length;

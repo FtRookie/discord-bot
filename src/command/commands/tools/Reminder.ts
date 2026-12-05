@@ -1,7 +1,7 @@
 import { InteractionContextType } from "discord.js";
-import { Perms } from "../../../helpers/Permissions.ts";
-import { AddReminder } from "../../../helpers/Reminders.ts";
-import { ParseDurationSeconds } from "../../../helpers/Roblox.ts";
+import { Perms } from "../../../discord/Permissions.ts";
+import { AddReminder } from "../../../discord/Reminders.ts";
+import { ParseDurationSeconds } from "../../../util/Time.ts";
 import { Command } from "../../Command.ts";
 
 export const Reminder = new Command({

@@ -6,7 +6,7 @@ import {
 	SlashCommandBuilder,
 	type SlashCommandSubcommandBuilder,
 } from "discord.js";
-import { Perms } from "../helpers/Permissions.ts";
+import { Perms } from "../discord/Permissions.ts";
 
 type OptionBase = {
 	description: string;
@@ -26,20 +26,11 @@ type Kinds = {
 // exactly one kind per option
 type Option = { [K in keyof Kinds]: { [P in K]: Kinds[P] } & { [P in Exclude<keyof Kinds, K>]?: never } }[keyof Kinds];
 
-/** Option name → its shape. */
 export type Options = { readonly [name in string]: Option };
 
-/** Subcommand name → its description and its own options. */
 export type Subcommands = { readonly [name in string]: { description: string; options?: Options } };
 
-/**
- * The Roblox account a command acts on, wherever it is just "some user". Every caller caps at the same 40
- * characters — a username is 3 to 20, and the surplus is room for a numeric ID — so the cap is declared once
- * rather than retyped per command and left to drift.
- *
- * Override `description` where a command means something narrower than the default, and `required` where the
- * user is a filter rather than the subject.
- */
+/** The Roblox account a command acts on. 40 chars: a username is 3 to 20, the surplus fits a numeric ID */
 export const UserOption = (overrides: Partial<StringOption> = {}): Option => ({
 	string: { description: "Username or UserID", required: true, maxLength: 40, ...overrides },
 });
@@ -56,10 +47,6 @@ function validName(kind: string, name: string): string {
 const asChoices = <T extends string | number>(choices: Record<string, T>) =>
 	Object.entries(choices).map(([name, value]) => ({ name, value }));
 
-/**
- * Discord rejects a required option declared after an optional one, so this is the only order it accepts. The
- * sort is stable, which leaves the declared order intact within each group.
- */
 function addOptions(builder: SlashCommandBuilder | SlashCommandSubcommandBuilder, options: Options): void {
 	const required = (option: Option) =>
 		option.string?.required ??
@@ -68,6 +55,7 @@ function addOptions(builder: SlashCommandBuilder | SlashCommandSubcommandBuilder
 		option.attachment?.required ??
 		option.channel?.required ??
 		false;
+	// Discord rejects a required option after an optional one; stable sort keeps declared order within each group
 	const byRequired = Object.entries(options).sort(([, a], [, b]) => Number(required(b)) - Number(required(a)));
 
 	for (const [rawName, option] of byRequired) {
@@ -181,10 +169,7 @@ export class Command {
 	}
 }
 
-/**
- * Who ran a moderation command, for Roblox-side audit trails: every ban goes through one API key, so the
- * caller is otherwise unrecoverable. The immutable user ID is included because usernames can change.
- */
+/** Moderator for Roblox audit trails, which otherwise show only the shared API key. ID kept: usernames change */
 export function AuditTag(interaction: ChatInputCommandInteraction): string {
 	return `@${interaction.user.username} (${interaction.user.id}) via Discord`;
 }

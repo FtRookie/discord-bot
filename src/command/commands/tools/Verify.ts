@@ -1,10 +1,10 @@
 import { InteractionContextType } from "discord.js";
-import { NormalizeCode, RedeemCode } from "../../../helpers/AccountLinks.ts";
-import { GrantAchievement, GrantAtLeast, RefreshPlayer } from "../../../helpers/Grants.ts";
-import { EnsureRole, Perms } from "../../../helpers/Permissions.ts";
-import { LookupNames, UserError } from "../../../helpers/Roblox.ts";
+import { EnsureRole, LUA_VERIFIED_ROLE, Perms } from "../../../discord/Permissions.ts";
+import { NormalizeCode, RedeemCode } from "../../../game/AccountLinks.ts";
+import { GrantAchievement, GrantAtLeast, LUA_BLOCK_ID, RefreshPlayer } from "../../../game/Grants.ts";
+import { LookupNames } from "../../../game/RobloxUsers.ts";
+import { UserError } from "../../../util/Errors.ts";
 import { Command } from "../../Command.ts";
-import { LUA_BLOCK_ID, LUA_VERIFIED_ROLE } from "../moderation/Lua.ts";
 
 export const Verify = new Command({
 	name: "verify",

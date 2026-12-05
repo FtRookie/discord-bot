@@ -11,7 +11,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 // @ts-expect-error draco3d ships no types
 import draco3d from "draco3d";
-import { Image } from "../src/helpers/Image.ts";
+import { Image } from "../src/util/Image.ts";
 
 type Mesh = { pos: Float32Array; idx: Uint32Array };
 

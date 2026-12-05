@@ -1,12 +1,9 @@
 import { InteractionContextType } from "discord.js";
-import { GrantAtLeast, RefreshPlayer } from "../../../helpers/Grants.ts";
-import { EnsureRole, Perms } from "../../../helpers/Permissions.ts";
-import { ResolveUser, UserError } from "../../../helpers/Roblox.ts";
+import { EnsureRole, LUA_VERIFIED_ROLE, Perms } from "../../../discord/Permissions.ts";
+import { GrantAtLeast, LUA_BLOCK_ID, RefreshPlayer } from "../../../game/Grants.ts";
+import { ResolveUser } from "../../../game/RobloxUsers.ts";
+import { UserError } from "../../../util/Errors.ts";
 import { Command, UserOption } from "../../Command.ts";
-
-export const LUA_BLOCK_ID = "luacircuit";
-// held once claimed or linked; both the re-run guard and the visibility deny key off it, so one role does both
-export const LUA_VERIFIED_ROLE = "Verified";
 
 export const Lua = new Command({
 	name: "lua",

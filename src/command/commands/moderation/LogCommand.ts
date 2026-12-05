@@ -1,6 +1,6 @@
 import { InteractionContextType } from "discord.js";
-import { LogChannel, SetLogChannel } from "../../../helpers/Log.ts";
-import { Perms } from "../../../helpers/Permissions.ts";
+import { LogChannel, SetLogChannel } from "../../../discord/Log.ts";
+import { Perms } from "../../../discord/Permissions.ts";
 import { Command } from "../../Command.ts";
 
 export const LogCommand = new Command({

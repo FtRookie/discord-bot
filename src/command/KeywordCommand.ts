@@ -1,24 +1,19 @@
 import { InteractionContextType, MessageFlags } from "discord.js";
-import type { Keyword, KeywordStore } from "../helpers/KeywordStore.ts";
-import { Perms } from "../helpers/Permissions.ts";
+import { Perms } from "../discord/Permissions.ts";
+import type { Keyword, KeywordStore } from "../responses/KeywordStore.ts";
 import { Command } from "./Command.ts";
 
-/**
- * /reaction and /reply are the same command over different stores: add, remove and list a keyword binding.
- * Only the wording and the value option differ, so those are the arguments and everything else is derived —
- * `noun` and `plural` are separate because "replies" is not "replys".
- */
+/** /reaction and /reply: add, remove and list a keyword binding over a store. */
 export function KeywordCommand(args: {
 	name: string;
 	noun: string;
-	plural: string;
+	plural: string; // "replies", not "replys"
 	description: string;
 	addDescription: string;
 	store: KeywordStore;
 	value: { name: string; description: string; maxLength?: number };
-	/** The confirmation for a new binding, and how one is rendered in the list. */
-	added: (match: string, value: string) => string;
-	format: (entry: Keyword) => string;
+	added: (match: string, value: string) => string; // confirmation for a new binding
+	format: (entry: Keyword) => string; // rendering in the list
 }): Command {
 	const { store, noun, plural, value } = args;
 

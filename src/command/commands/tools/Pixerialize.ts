@@ -5,12 +5,12 @@ import { imageSize } from "image-size";
 import * as ipaddr from "ipaddr.js";
 import { Jimp } from "jimp";
 import { Config } from "../../../Config.ts";
-import { Image } from "../../../helpers/Image.ts";
-import { Can, Perms } from "../../../helpers/Permissions.ts";
-import { UserError } from "../../../helpers/Roblox.ts";
-import { WarpRequest, type WarpResponse, WarpTooLarge, WarpUnavailable } from "../../../helpers/Warp.ts";
+import { Can, Perms } from "../../../discord/Permissions.ts";
+import { UserError } from "../../../util/Errors.ts";
+import { Image } from "../../../util/Image.ts";
+import { PixelRateLimit } from "../../../util/PixelRateLimit.ts";
+import { WarpRequest, type WarpResponse, WarpTooLarge, WarpUnavailable } from "../../../util/Warp.ts";
 import { Command } from "../../Command.ts";
-import { PixelRateLimit } from "./Render.ts";
 
 export const Pixerialize = new Command({
 	name: "pixerialize",
@@ -79,7 +79,6 @@ function tooLargeMessage(): string {
 	return `That image is too large (max ${Math.floor(Config.pixel.maxUploadBytes / 1024 / 1024)} MB).`;
 }
 
-/** Width/height from the header only — no full decode, so nothing large is allocated to find them. */
 function imageDimensions(bytes: Buffer): { width: number; height: number } {
 	let width: number | undefined;
 	let height: number | undefined;
@@ -92,14 +91,13 @@ function imageDimensions(bytes: Buffer): { width: number; height: number } {
 	return { width, height };
 }
 
-/** Jimp can't decode WebP, so a RIFF/WEBP container is routed to the wasm decoder instead. */
 function isWebp(bytes: Buffer): boolean {
 	return bytes.length >= 12 && bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP";
 }
 
-/** Decode any supported image to tightly packed RGBA — WebP via @jsquash (wasm), everything else via Jimp. */
 async function decodeToRgba(bytes: Buffer): Promise<{ data: Uint8Array; width: number; height: number }> {
 	if (isWebp(bytes)) {
+		// Jimp can't decode WebP
 		const tight = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
 		const image = await decodeWebp(tight).catch(() => {
 			throw new UserError("Couldn't read that WebP image.");
@@ -116,10 +114,7 @@ async function decodeToRgba(bytes: Buffer): Promise<{ data: Uint8Array; width: n
 	return decoded.bitmap;
 }
 
-/**
- * Resolves a host and rejects it if any address is non-public. The returned IP is the one tunneled to, so the
- * address checked is the address connected to: no DNS-rebinding window between checking and fetching.
- */
+// returned IP is the one tunneled to, so no DNS-rebinding window between check and fetch
 async function resolvePublic(hostname: string): Promise<string> {
 	const addresses = await dns.promises.lookup(hostname, { all: true });
 	const blocked = addresses.find((a) => ipaddr.process(a.address).range() !== "unicast");
@@ -129,7 +124,7 @@ async function resolvePublic(hostname: string): Promise<string> {
 	return first.address;
 }
 
-/** Scheme check only; the IP-level SSRF filtering happens in resolvePublic. */
+// scheme only; IP-level SSRF filtering is in resolvePublic
 function requireHttpUrl(raw: string): URL {
 	let url: URL;
 	try {
@@ -145,33 +140,25 @@ function requireHttpUrl(raw: string): URL {
 
 const UNREACHABLE = "Couldn't fetch that link — it timed out, was unreachable, or points to a blocked host.";
 
-/**
- * Issue one request, tunneled through WARP to a vetted IP so the link's owner never sees the host's address.
- * A WARP outage is rethrown as-is (logged, generic reply) rather than blamed on the user's link.
- */
+// through WARP so the link's owner never sees the host's address
 async function requestOnce(url: URL): Promise<WarpResponse> {
 	const hostname = url.hostname.replace(/^\[(.*)\]$/, "$1"); // IPv6 literals keep their brackets in URL
 	try {
 		return await WarpRequest(url, await resolvePublic(hostname), { signal: AbortSignal.timeout(10_000) });
 	} catch (err) {
-		if (err instanceof WarpUnavailable) throw err;
+		if (err instanceof WarpUnavailable) throw err; // logged, generic reply; not blamed on the user's link
 		throw new UserError(UNREACHABLE);
 	}
 }
 
-/** Capped as it streams, so a lying Content-Length can't run the process out of memory. */
 async function readCapped(res: WarpResponse, cap: number): Promise<Buffer> {
 	try {
-		return await res.body(cap);
+		return await res.body(cap); // capped while streaming; Content-Length can lie
 	} catch (err) {
 		throw new UserError(err instanceof WarpTooLarge ? tooLargeMessage() : "The image download failed midway.");
 	}
 }
 
-/**
- * http(s) only, with every hop IP-filtered by resolvePublic and tunneled through WARP. Redirects are followed
- * manually so the scheme is re-checked on each, every request has a timeout, and the body is capped.
- */
 async function download(rawUrl: string): Promise<Buffer> {
 	const cap = Config.pixel.maxUploadBytes;
 	let url = requireHttpUrl(rawUrl);
@@ -182,7 +169,7 @@ async function download(rawUrl: string): Promise<Buffer> {
 
 		if (res.status >= 300 && res.status < 400 && location) {
 			res.close();
-			url = requireHttpUrl(new URL(location, url).toString());
+			url = requireHttpUrl(new URL(location, url).toString()); // followed manually to re-check each hop's scheme
 			continue;
 		}
 		if (res.status !== 200) {

@@ -1,13 +1,13 @@
 import { AttachmentBuilder, InteractionContextType } from "discord.js";
 import { Config } from "../../../Config.ts";
-import { type CommandAck, TargetedVerdict } from "../../../helpers/AckServer.ts";
-import type { UploadedPlot } from "../../../helpers/BuildRender.ts";
-import type { RenderReply, RenderRequest } from "../../../helpers/BuildRenderWorker.ts";
-import { DropBuilds, ExpectBuilds, type ServerBuilds, WaitBuilds } from "../../../helpers/BuildUploads.ts";
-import { CreateCommand, PublishAndCollect } from "../../../helpers/GameCommands.ts";
-import { type Page, type PageBody, Paginate } from "../../../helpers/Paginate.ts";
-import { Perms } from "../../../helpers/Permissions.ts";
-import { LookupNames, ResolveUser } from "../../../helpers/Roblox.ts";
+import { type Page, type PageBody, Paginate } from "../../../discord/Paginate.ts";
+import { Perms } from "../../../discord/Permissions.ts";
+import { type CommandAck, TargetedVerdict } from "../../../game/Acks.ts";
+import type { UploadedPlot } from "../../../game/builds/BuildRender.ts";
+import type { RenderReply, RenderRequest } from "../../../game/builds/BuildRenderWorker.ts";
+import { DropBuilds, ExpectBuilds, type ServerBuilds, WaitBuilds } from "../../../game/builds/BuildUploads.ts";
+import { CreateCommand, PublishAndCollect } from "../../../game/GameCommands.ts";
+import { LookupNames, ResolveUser } from "../../../game/RobloxUsers.ts";
 import { Command, UserOption } from "../../Command.ts";
 
 export const Builds = new Command({
@@ -95,7 +95,6 @@ export const Builds = new Command({
 	},
 });
 
-/** The plot's block ids, most used first with their counts, cut to `budget` characters with the rest counted */
 function blockList(plot: UploadedPlot, budget: number): string {
 	const counts = new Map<string, number>();
 	for (const block of plot.blocks) counts.set(block.id, (counts.get(block.id) ?? 0) + 1);
@@ -114,7 +113,7 @@ function blockList(plot: UploadedPlot, budget: number): string {
 	return [...kept, `+${dropped} more`].join(", ");
 }
 
-/** One player's page without the picture, so it can be shown while the render waits or runs */
+// without the picture, so it can be shown while the render waits or runs
 function plotText(heading: string, plot: UploadedPlot, upload: ServerBuilds, names: Map<number, string>): string {
 	const owner = `__${names.get(plot.ownerId) ?? "?"}__ (\`${plot.ownerId}\`) — ${plot.blocks.length} block(s)`;
 	const notes = [
@@ -142,7 +141,6 @@ async function picture(text: string, plot: UploadedPlot, signal: AbortSignal): P
 	};
 }
 
-/** Rejects with the signal's reason, the worker terminated, once `signal` aborts before the render is done */
 function renderOffThread(request: RenderRequest, signal: AbortSignal): Promise<RenderReply> {
 	return new Promise((resolve, reject) => {
 		if (signal.aborted) {
@@ -150,7 +148,7 @@ function renderOffThread(request: RenderRequest, signal: AbortSignal): Promise<R
 			return;
 		}
 
-		const worker = new Worker(new URL("../../../helpers/BuildRenderWorker.ts", import.meta.url).href);
+		const worker = new Worker(new URL("../../../game/builds/BuildRenderWorker.ts", import.meta.url).href);
 		const onAbort = () => {
 			worker.terminate();
 			reject(signal.reason);
@@ -167,7 +165,7 @@ function renderOffThread(request: RenderRequest, signal: AbortSignal): Promise<R
 	});
 }
 
-/** Why no server sent a picture: none up, all on an old build, or the target or player not there. */
+// why no server sent a picture
 function nobody(acks: CommandAck[], target: string | undefined, player: string | undefined): string {
 	const failed = acks.find((a) => a.outcome === "Fail");
 	if (failed) return `**Errored** on \`${failed.jobId}\`: ${failed.response ?? "unknown error"}.`;

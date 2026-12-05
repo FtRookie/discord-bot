@@ -1,13 +1,10 @@
 import { AttachmentBuilder, InteractionContextType, MessageFlags } from "discord.js";
 import { Config } from "../../../Config.ts";
-import { Image } from "../../../helpers/Image.ts";
-import { Can, Perms } from "../../../helpers/Permissions.ts";
-import { RateWindow } from "../../../helpers/RateLimit.ts";
-import { UserError } from "../../../helpers/Roblox.ts";
+import { Can, Perms } from "../../../discord/Permissions.ts";
+import { UserError } from "../../../util/Errors.ts";
+import { Image } from "../../../util/Image.ts";
+import { PixelRateLimit } from "../../../util/PixelRateLimit.ts";
 import { Command } from "../../Command.ts";
-
-// keyed per user AND mode, so the public and private allowances drain independently
-const renders = new RateWindow(Config.pixel.windowMs);
 
 export const Render = new Command({
 	name: "render",
@@ -42,7 +39,6 @@ export const Render = new Command({
 	},
 });
 
-/** Concatenated RRGGBB colors as a square RGBA grid. Whitespace and '#' are ignored. */
 function parseGrid(input: string): { side: number; rgba: Uint8Array } {
 	const hex = input.replace(/[\s#]/g, "");
 	if (!/^[0-9a-fA-F]*$/.test(hex)) throw new UserError("Only hex characters (0-9, a-f) are allowed.");
@@ -59,18 +55,4 @@ function parseGrid(input: string): { side: number; rgba: Uint8Array } {
 		rgba[i * 4 + 3] = 255;
 	}
 	return { side, rgba };
-}
-
-/** Throws past the per-minute allowance for the chosen mode. Shared with /pixerialize. */
-export function PixelRateLimit(userId: string, visible: boolean): void {
-	const key = `${userId}:${visible ? "visible" : "ephemeral"}`;
-	const max = visible ? Config.pixel.maxVisible : Config.pixel.maxEphemeral;
-	const { count, retryAfterMs } = renders.peek(key);
-	if (count >= max) {
-		const wait = Math.ceil(retryAfterMs / 1000);
-		throw new UserError(
-			`Slow down — ${max} ${visible ? "public" : "private"} image${max === 1 ? "" : "s"} per minute. Try again in ${wait}s.`,
-		);
-	}
-	renders.hit(key);
 }

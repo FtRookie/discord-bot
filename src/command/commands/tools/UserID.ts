@@ -1,8 +1,9 @@
 import { InteractionContextType } from "discord.js";
 import { Config } from "../../../Config.ts";
-import { Can, Perms } from "../../../helpers/Permissions.ts";
-import { RateWindow } from "../../../helpers/RateLimit.ts";
-import { ResolveUser, UserError } from "../../../helpers/Roblox.ts";
+import { Can, Perms } from "../../../discord/Permissions.ts";
+import { ResolveUser } from "../../../game/RobloxUsers.ts";
+import { UserError } from "../../../util/Errors.ts";
+import { RateWindow } from "../../../util/RateLimit.ts";
 import { Command, UserOption } from "../../Command.ts";
 
 const lookups = new RateWindow(Config.userid.windowMs);
@@ -29,7 +30,6 @@ export const Userid = new Command({
 	},
 });
 
-/** Throws past the per-minute lookup allowance; the caller exempts Perms.Unlimited. */
 function rateLimit(userId: string): void {
 	const { count, retryAfterMs } = lookups.peek(userId);
 	if (count >= Config.userid.maxLookups) {

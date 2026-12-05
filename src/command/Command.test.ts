@@ -17,11 +17,8 @@ const walk = (dir: string): string[] =>
 		return statSync(path).isDirectory() ? walk(path) : path.endsWith(".ts") ? [path] : [];
 	});
 
-/**
- * Loaded by walking the directory rather than reading index.ts's list, for two reasons: importing index.ts
- * logs the bot in, and a command file that throws on import takes the process down whether or not anything
- * registered it.
- */
+// walked rather than read from index.ts: importing it logs the bot in, and a command file that throws on import
+// takes the process down whether registered or not
 const loaded = await Promise.all(
 	walk(commandsDir)
 		.filter((path) => !path.endsWith(".test.ts"))
@@ -37,7 +34,7 @@ const loaded = await Promise.all(
 
 type Option = { name: string; description: string; required?: boolean; options?: Option[] };
 
-/** Subcommands nest their own options one level down, and Discord applies the same ceilings to both. */
+// subcommands nest their options one level down; Discord applies the same ceilings to both
 const optionGroups = (options: Option[] = []): Option[][] => [
 	options,
 	...options.flatMap((option) => (option.options ? optionGroups(option.options) : [])),
