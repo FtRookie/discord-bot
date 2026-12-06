@@ -12,8 +12,10 @@ export async function warpFetch(url: URL, init: RequestInit = {}): Promise<Respo
 	try {
 		return await fetch(url, { ...init, proxy: `http://${Config.warp.host}:${Config.warp.port}` });
 	} catch (err) {
-		// a proxied request only ever dials the proxy, so a refused connection is WARP itself
-		if ((err as { code?: string }).code === "ECONNREFUSED") {
+		// a proxied request only ever dials the proxy, so a refused connection is WARP itself. Bun names it
+		// ConnectionRefused on Linux, ECONNREFUSED on Windows
+		const code = (err as { code?: string }).code;
+		if (code === "ConnectionRefused" || code === "ECONNREFUSED") {
 			throw new WarpUnavailable(`WARP proxy unreachable at ${Config.warp.host}:${Config.warp.port}`);
 		}
 		throw err;

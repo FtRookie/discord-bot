@@ -32,7 +32,7 @@ describe("warpFetch", () => {
 		const closed = Bun.serve({ port: 0, fetch: () => new Response() });
 		Config.warp.port = closed.port as number;
 		closed.stop(true);
-		expect(warpFetch(new URL("http://pix.test/"))).rejects.toBeInstanceOf(WarpUnavailable);
+		await expect(warpFetch(new URL("http://pix.test/"))).rejects.toBeInstanceOf(WarpUnavailable);
 	});
 });
 
@@ -42,6 +42,6 @@ describe("readCapped", () => {
 	});
 
 	test("stops a body that runs past the cap", async () => {
-		expect(readCapped(new Response("123456"), 5)).rejects.toBeInstanceOf(WarpTooLarge);
+		await expect(readCapped(new Response("123456"), 5)).rejects.toBeInstanceOf(WarpTooLarge);
 	});
 });
