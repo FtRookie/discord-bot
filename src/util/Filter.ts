@@ -80,10 +80,6 @@ const WHOLE_WORDS = [
 	"nigas",
 ];
 
-// clean words and phrases a listed word still reaches, through stretched letters or a standalone match
-const CLEAN = ["shiitake", "cum laude"];
-const cleanPattern = new RegExp(CLEAN.join("|"), "gi");
-
 // Leet + Stretch fold evasion; Prefix catches suffixed forms, Wildcard requires a standalone word.
 const PREFIX_FLAGS = Match.Normalized | Match.Leet | Match.Stretch | Match.Prefix;
 const WHOLE_FLAGS = Match.Normalized | Match.Leet | Match.Stretch | Match.Wildcard;
@@ -102,9 +98,7 @@ function firstHit(text: string, words: string[], flags: number): { start: number
 
 /** Flagged span of the ORIGINAL text plus a »marked« snippet to eyeball false flags; undefined when clean. */
 export function screen(text: string): { word: string; snippet: string } | undefined {
-	// blanked with spaces of the same length, so the hit's indices still point into the original text
-	const masked = text.replace(cleanPattern, (clean) => " ".repeat(clean.length));
-	const hit = firstHit(masked, PREFIX_WORDS, PREFIX_FLAGS) ?? firstHit(masked, WHOLE_WORDS, WHOLE_FLAGS);
+	const hit = firstHit(text, PREFIX_WORDS, PREFIX_FLAGS) ?? firstHit(text, WHOLE_WORDS, WHOLE_FLAGS);
 	if (!hit) return undefined;
 
 	const { start, end } = hit;

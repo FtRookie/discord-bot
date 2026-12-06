@@ -96,14 +96,15 @@ These commands exist today, all issued from this repo (plus `grantAchievement`, 
 answers `Success` like any command (over Kafka and `/ack`), then POSTs its blocks, gzipped, to
 `/ack/<id>/builds?jobId=…&part=…&of=…`: `{ plots: [{ ownerId, origin, blocks }], truncated }`. `origin` is the
 plot's BuildingArea pivot as `CFrame:GetComponents()`, and each block is a save's block
-(`BlocksSerializer.objectToJson`) cut to `id`, `loc`, `scl`, `col`, `mat` and `config.color`, at most 20,000 per
-server. The blocks go 2,000 to a post so no request nears the 1024 KB at which Roblox is reported to refuse a
+(`BlocksSerializer.objectToJson`) cut to `id`, `loc`, `scl`, `col`, `mat` and `config.color` (a texture block's
+`assetid`, `stretch`, `transparency` and `singleFace` too), at most 20,000 per server. The blocks go 1,500 to a post so no request nears the 1024 KB at which Roblox is reported to refuse a
 body (DevForum, for `PostAsync`; the docs give no figure); a plot spread over posts is named in each, and the bot
 joins them back by `ownerId`. That half skips Kafka because topics are schema-checked with 2000-character
 strings, far short of a build. With `userId`, only that player's plot is sent, and a server without it answers
 `Nothing`. The bot waits up to `builds.uploadWaitMs` past the acknowledgement window for every post of each
 server that said yes. Each player's plot is a page of its own, rendered when it is first shown or is next
-(`BuildRender.ts`, on a worker thread).
+(`BuildRender.ts`, on a worker thread), with texture blocks' pictures fetched beforehand from Roblox's thumbnails
+API (`AssetImages.ts`).
 
 #### Build pictures: the baked assets
 
@@ -212,7 +213,7 @@ distinct command and warn players repeatedly.
 
 ### Restart survives a bot restart
 
-A scheduled restart is persisted to `pending-restart.json` and resumed on boot:
+A scheduled restart is persisted in the bot's database (the `pending-restart` state key) and resumed on boot:
 
 - still within the window → reschedule for the remaining time;
 - overdue → **re-warn with a fresh window**, never restart immediately, since players have joined since and
@@ -253,7 +254,7 @@ publish poll re-seeds on boot, so it would never be re-detected.
 | `src/game/builds/BuildUploads.ts` | `/ack/:id/builds` uploads: gunzip, validation, joining a server's posts, waiting |
 | `src/game/builds/BuildRender.ts`, `BuildRenderWorker.ts` | the software renderer over `assets/builds/`, and the worker thread it runs on |
 | `scripts/bake-build-assets.ts` | `assets/builds/` from an export of the game (see "Build pictures") |
-| `src/game/GameAlerts.ts` | Kafka `game.block_content.loud`, `game.server_stats` and `game.anticheat` → /log channel alerts: loud audio (per-player rate limited); servers past `Config.alerts` thresholds (on entry, escalated after 10 min, every 30 min while it lasts, and on recovery); the database down across servers; urgent anticheat kinds. Database down, urgent anticheat and escalated performance ping `alerts.pingUserId`, once per case per 10 min |
+| `src/game/GameAlerts.ts` | Kafka `game.block_content.loud`, `game.server_stats` and `game.anticheat` → /log channel alerts: loud audio (per-player rate limited); servers with 2 or more players past `Config.alerts` thresholds (on entry, escalated after 10 min, every 30 min while it lasts, and on recovery); the database down across servers; urgent anticheat kinds. Database down, urgent anticheat and escalated performance ping `alerts.pingUserId`, once per case per 10 min |
 | `src/game/Grants.ts` | `/blocks`, `/verify` → per-block limits written to the database (`Backend.ts`), then a `refreshPlayer` broadcast |
 | `src/game/Publish.ts` | Publish detection: `game.publish` from Kafka with its `announce`/`restart` flags and `restartText` warning; the Roblox poll as fallback, deferring to an event within 5 minutes |
 | `src/game/Restart.ts` | `restart` command → reissue check → `restartServers()`, plus pending-restart persistence and boot resume |

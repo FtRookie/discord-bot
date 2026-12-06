@@ -133,7 +133,6 @@ type Args = {
 	permissions?: number;
 	ephemeral?: boolean;
 	timeout?: number; // delete the reply after this many seconds, unless it ended up ephemeral
-	hiddenFromRole?: string;
 	execute: (interaction: ChatInputCommandInteraction) => Promise<void>;
 } & Shape;
 
@@ -142,7 +141,6 @@ export class Command {
 	readonly data: SlashCommandBuilder;
 	readonly permissions: number; // every bit must be held; defaults to Perms.Owner, so a new command is locked
 	readonly execute: (interaction: ChatInputCommandInteraction) => Promise<void>;
-	readonly hiddenFromRole?: string; // role denied visibility, for a one-shot command that grants it
 
 	constructor(args: Args) {
 		const data = new SlashCommandBuilder()
@@ -165,7 +163,6 @@ export class Command {
 		// them, and per-role visibility is granted in Server Settings → Integrations
 		if (this.permissions !== Perms.None) data.setDefaultMemberPermissions(0n);
 		this.data = data;
-		this.hiddenFromRole = args.hiddenFromRole;
 		this.execute =
 			args.ephemeral || args.timeout
 				? async (interaction) => {

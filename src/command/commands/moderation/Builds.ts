@@ -3,6 +3,7 @@ import { Config } from "../../../Config.ts";
 import { type Page, type PageBody, paginate } from "../../../discord/Paginate.ts";
 import { Perms } from "../../../discord/Permissions.ts";
 import { type CommandAck, targetedVerdict } from "../../../game/Acks.ts";
+import { assetImages } from "../../../game/builds/AssetImages.ts";
 import type { UploadedPlot } from "../../../game/builds/BuildRender.ts";
 import type { RenderReply, RenderRequest } from "../../../game/builds/BuildRenderWorker.ts";
 import {
@@ -141,7 +142,8 @@ function plotText(heading: string, plot: UploadedPlot, upload: ServerBuilds, nam
 const RENDER_LINE = 200;
 
 async function picture(text: string, plot: UploadedPlot, signal: AbortSignal): Promise<PageBody> {
-	const reply = await renderOffThread({ plots: [plot] }, signal);
+	const images = await assetImages([plot], signal);
+	const reply = await renderOffThread({ plots: [plot], images }, signal);
 	if ("error" in reply) return { content: `${text}\nCould not render: ${reply.error}`.slice(0, 2000) };
 
 	const unknown =

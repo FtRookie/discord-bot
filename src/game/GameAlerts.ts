@@ -46,7 +46,7 @@ export type ServerStats = {
 	uptimeMinutes?: number;
 	memoryMb?: number;
 	physicsFpsMean?: number;
-	fpsLow1Percent?: number;
+	slowSeconds?: number;
 	highLoad?: boolean;
 	databaseUp?: boolean; // this server's own view: false after a database request failed, until one succeeds
 };
@@ -64,19 +64,23 @@ export function statsFromKafka(envelope: KafkaEnvelope): ServerStats | undefined
 		uptimeMinutes: num(data.uptimeMinutes),
 		memoryMb: num(data.memoryMb),
 		physicsFpsMean: num(data.physicsFpsMean),
-		fpsLow1Percent: num(data.fpsLow1Percent),
+		slowSeconds: num(data.slowSeconds),
 		highLoad: data.highLoad === true,
 		databaseUp: typeof data.databaseUp === "boolean" ? data.databaseUp : undefined,
 	};
 }
+
+// a server with one player or none lags only for that player, so its performance is not worth an alert.
+// Older servers that send no player count are still judged
+export const judgedForPerformance = (stats: ServerStats) => stats.players === undefined || stats.players > 1;
 
 export function serverProblems(stats: ServerStats): string[] {
 	if ((stats.uptimeMinutes ?? 0) < Config.alerts.minUptimeMinutes) return []; // too young to judge
 	const problems: string[] = [];
 	// the game's own flag: a full window of physics averaging under 45 fps
 	if (stats.highLoad) problems.push(`High load: physics averaging **${(stats.physicsFpsMean ?? 0).toFixed(1)}** fps`);
-	if (stats.fpsLow1Percent !== undefined && stats.fpsLow1Percent < Config.alerts.fpsLow1Percent)
-		problems.push(`Stutter: slowest 1% of frames at **${stats.fpsLow1Percent.toFixed(1)}** fps`);
+	if (stats.slowSeconds !== undefined && stats.slowSeconds >= Config.alerts.slowSeconds)
+		problems.push(`Stutter: **${stats.slowSeconds.toFixed(1)} s** of the last minute under 20 fps`);
 	if (stats.memoryMb !== undefined && stats.memoryMb >= Config.alerts.memoryMb)
 		problems.push(`Memory: **${Math.round(stats.memoryMb)} MB**`);
 	return problems;
@@ -316,6 +320,7 @@ export function startGameAlerts(): void {
 				void postDatabase(transition, database.tally(), transition === "down" ? ping("database") : undefined);
 		}
 
+		if (!judgedForPerformance(stats)) return; // the database check above still ran
 		const problems = serverProblems(stats);
 		const transition = performance.update(stats.jobId, problems.length > 0, now);
 		if (transition) {

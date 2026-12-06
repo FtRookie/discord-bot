@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Config } from "../Config.ts";
 import {
 	DatabaseTracker,
+	judgedForPerformance,
 	loudFromKafka,
 	PerformanceTracker,
 	PingGate,
@@ -57,13 +58,25 @@ describe("server performance", () => {
 	};
 
 	test("a healthy server, or one still starting, has no problems", () => {
-		expect(serverProblems(stats({ highLoad: false, fpsLow1Percent: 55, memoryMb: 1500 }))).toEqual([]);
-		expect(serverProblems(stats({ uptimeMinutes: 1, highLoad: true, fpsLow1Percent: 2 }))).toEqual([]);
+		expect(serverProblems(stats({ highLoad: false, slowSeconds: 0.5, memoryMb: 1500 }))).toEqual([]);
+		expect(serverProblems(stats({ uptimeMinutes: 1, highLoad: true, slowSeconds: 30 }))).toEqual([]);
+	});
+
+	test("a server with one player or none is not judged, nor is one that sends no count", () => {
+		expect(judgedForPerformance(stats({ players: 0 }))).toBe(false);
+		expect(judgedForPerformance(stats({ players: 1 }))).toBe(false);
+		expect(judgedForPerformance(stats({ players: 2 }))).toBe(true);
+		expect(judgedForPerformance(stats({}))).toBe(true);
 	});
 
 	test("each threshold crossed is its own line", () => {
 		const problems = serverProblems(
-			stats({ highLoad: true, physicsFpsMean: 30, fpsLow1Percent: 5, memoryMb: Config.alerts.memoryMb }),
+			stats({
+				highLoad: true,
+				physicsFpsMean: 30,
+				slowSeconds: Config.alerts.slowSeconds,
+				memoryMb: Config.alerts.memoryMb,
+			}),
 		);
 		expect(problems).toHaveLength(3);
 	});

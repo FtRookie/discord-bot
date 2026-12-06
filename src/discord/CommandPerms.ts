@@ -62,14 +62,6 @@ export async function syncCommandPermissions(
 							permission: true,
 						}));
 
-		// a one-shot command hides behind the role it hands out, so holders stop seeing it entirely
-		if (command.hiddenFromRole) {
-			const role = guild.roles.cache.find((r) => r.name === command.hiddenFromRole);
-			if (role) {
-				permissions.push({ id: role.id, type: ApplicationCommandPermissionType.Role, permission: false });
-			}
-		}
-
 		if (permissions.length === 0) continue;
 
 		await guild.commands.permissions

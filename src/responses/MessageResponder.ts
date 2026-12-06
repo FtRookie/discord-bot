@@ -1,12 +1,12 @@
 import type { Message } from "discord.js";
 import { Config } from "../Config.ts";
 import { LogColor, logEvent, when, who } from "../discord/Log.ts";
+import { Perms, permsOf } from "../discord/Permissions.ts";
 import { MatchPreset, matches } from "../util/StringMatch.ts";
 import type { PhraseRule } from "./PhraseResponses.ts";
 import { matchPhrase, mentionRule, onCooldown, shouldTimeout, startCooldown } from "./PhraseResponses.ts";
 import { Reactions } from "./Reactions.ts";
 import { Replies } from "./Replies.ts";
-import { respondToReplyPhrase } from "./ReplyResponders.ts";
 
 // parse: [] so nothing in the text can ping a role or @everyone; repliedUser so the person still gets the
 // notification the bare message.reply() used to give them
@@ -46,10 +46,25 @@ async function timeout(message: Message, reason: string): Promise<void> {
 	);
 }
 
+// "Jarvis, enhance" in reply to a message with a custom emoji posts that emoji's full-size image. Owner or Inspect
+async function enhanceEmoji(message: Message): Promise<boolean> {
+	if (!message.reference?.messageId) return false;
+	if (!message.content.toLowerCase().replace(/\p{P}/gu, "").includes("jarvis enhance")) return false;
+	if ((permsOf(message.author.id) & (Perms.Owner | Perms.Inspect)) === 0) return false;
+
+	const referenced = await message.fetchReference().catch(() => null);
+	const emoji = referenced?.content.match(/<(a)?:\w+:(\d+)>/); // <:name:id>, or animated <a:name:id>
+	if (!emoji?.[2]) return false;
+	// Discord embeds a bare CDN link at image size, larger than the inline emoji; no re-encode, gif stays animated
+	const url = `https://cdn.discordapp.com/emojis/${emoji[2]}.${emoji[1] === "a" ? "gif" : "png"}`;
+	await message.reply({ content: url, allowedMentions: { parse: [] } }).catch(() => {});
+	return true;
+}
+
 export async function respondToMessage(message: Message): Promise<void> {
 	if (message.author.bot || !message.client.user) return;
 
-	if (await respondToReplyPhrase(message)) return; // e.g. "Jarvis, enhance", answered from the replied-to message
+	if (await enhanceEmoji(message)) return;
 
 	// reactions are not a response, so they stack with whatever replies below
 	// soft = case- and punctuation-insensitive substring, so ",.?-!" don't block a hit

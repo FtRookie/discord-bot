@@ -151,7 +151,7 @@ export function seedBuiltinRules(): void {
 
 	addPhraseResponse({
 		kind: "phrase",
-		flags: MatchPreset.stem,
+		flags: MatchPreset.wildcard,
 		terms: ["game", "where"],
 		count: 2,
 		response: GAME_LINK,

@@ -47,8 +47,8 @@ describe("phrase rules", () => {
 
 	test("a text rule is found by matchPhrase and ignored by mentionRule", () => {
 		clear();
-		addPhraseResponse({ flags: MatchPreset.stem, terms: ["game", "where"], count: 2, response: "link" });
-		expect(matchPhrase("wheres the game")?.response).toBe("link");
+		addPhraseResponse({ flags: MatchPreset.wildcard, terms: ["game", "where"], count: 2, response: "link" });
+		expect(matchPhrase("where's the game")?.response).toBe("link");
 		expect(matchPhrase("somewhere in the endgame")).toBeUndefined(); // whole-word, so neither substring fires
 		expect(mentionRule()).toBeUndefined();
 	});

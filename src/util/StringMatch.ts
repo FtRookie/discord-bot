@@ -1,5 +1,3 @@
-import lemmatize from "wink-lemmatizer";
-
 /** Composable match flags: a spec is normalization + a shape, OR'd together. */
 export const Match = {
 	Normalized: 1 << 0, // lowercase, no punctuation, any spaces
@@ -8,7 +6,6 @@ export const Match = {
 	Prefix: 1 << 3, // term begins a word ("shit" → "shitty")
 	Leet: 1 << 4, // fold leet swaps before matching ("sh!t" → "shit")
 	Stretch: 1 << 5, // let the term's letters repeat ("shiiit" → "shit")
-	Stem: 1 << 6, // reduce words to their lemma, so conjugations/plurals match ("ran"/"running" → "run")
 } as const;
 
 /** Flag combos the /phrase-response mode dropdown maps to. */
@@ -18,7 +15,6 @@ export const MatchPreset = {
 	soft: Match.Normalized | Match.Substring,
 	wildcard: Match.Normalized | Match.Wildcard,
 	prefix: Match.Normalized | Match.Prefix,
-	stem: Match.Normalized | Match.Wildcard | Match.Stem,
 } as const;
 
 /** Non-overlapping hits; `indices` and `lengths` are parallel. */
@@ -41,32 +37,6 @@ const LEET: Record<string, string> = {
 const foldLeet = (text: string) => Array.from(text, (c) => LEET[c] ?? c).join("");
 const escapeRe = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-// Apostrophe-dropped contractions and shorthand people type online, folded before lemmatizing so a term still
-// matches the sloppy form. Only spellings that aren't a different real word — so not "its" or "were".
-const CONTRACTIONS: Record<string, string> = {
-	wheres: "where",
-	heres: "here",
-	theres: "there",
-	whats: "what",
-	thats: "that",
-	hows: "how",
-	whos: "who",
-	hes: "he",
-	shes: "she",
-	youre: "you",
-	theyre: "they",
-	ur: "your",
-	ure: "you",
-	u: "you",
-};
-
-// no part of speech to go on, so noun → verb → adjective: plurals first keeps a homograph's own inflections
-// together ("rose"/"roses" reduce to the same lemma)
-const lemma = (word: string) => {
-	const w = word.toLowerCase();
-	return CONTRACTIONS[w] ?? lemmatize.adjective(lemmatize.verb(lemmatize.noun(w)));
-};
-
 // Stretch, whitespace and punctuation tolerance all live in the pattern rather than in a rewritten message,
 // so the reported indices stay true to the original text.
 function regexBody(term: string, flags: number, wordScope: boolean): string {
@@ -78,11 +48,8 @@ function regexBody(term: string, flags: number, wordScope: boolean): string {
 /** Indices are into the ORIGINAL message: only length-preserving folds (Leet, case via regex flag) touch it. */
 export function matches(message: string, term: string, flags: number): MatchResult {
 	const wordScope = (flags & (Match.Wildcard | Match.Prefix)) !== 0;
-	// stemming changes word lengths, so with Stem the reported indices are approximate — fine for counting,
-	// and Filter, which relies on exact spans, never sets it
-	const stem = (s: string) => (flags & Match.Stem ? s.replace(/\p{L}+/gu, lemma) : s);
-	const searched = stem(flags & Match.Leet ? foldLeet(message) : message);
-	const t = stem((flags & Match.Leet ? foldLeet(term) : term).trim());
+	const searched = flags & Match.Leet ? foldLeet(message) : message;
+	const t = (flags & Match.Leet ? foldLeet(term) : term).trim();
 	if (!t) return { hits: 0, indices: [], lengths: [] };
 
 	const edge = "(?<![\\p{L}\\p{N}])"; // unicode-aware word edge; ASCII-only \b mishandles accents

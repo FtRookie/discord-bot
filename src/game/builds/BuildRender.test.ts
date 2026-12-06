@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { gzipSync } from "node:zlib";
-import { parseBuildsUpload, renderPlots } from "./BuildRender.ts";
+import { textureBlockAsset } from "./AssetImages.ts";
+import { parseBuildsUpload, renderPlots, type SaveBlock } from "./BuildRender.ts";
 import { dropBuilds, expectBuilds, heldBuilds, recordBuilds, waitBuilds } from "./BuildUploads.ts";
 
 const origin = (z: number) => [359, -16383, z, 1, 0, 0, 0, 1, 0, 0, 0, 1];
@@ -26,6 +27,34 @@ describe("builds uploads", () => {
 		expect([...png.subarray(1, 4)].map((c) => String.fromCharCode(c)).join("")).toBe("PNG");
 		expect(stats).toEqual({ blocks: 1, unknown: ["nosuchblock"] });
 	}, 60_000); // a whole plot of ground is drawn even for one block
+
+	test("a texture block names its image, the default when unset, and none for an id the game can't show", () => {
+		const tb = (assetid?: unknown) => ({
+			id: "textureblock",
+			loc: [0, 1, 0, [0, 0, 0]] as SaveBlock["loc"],
+			...(assetid === undefined ? {} : { config: { assetid: { type: "string", config: assetid } } }),
+		});
+		expect(textureBlockAsset(tb())).toBe("8508980527");
+		expect(textureBlockAsset(tb(" 123 "))).toBe("123");
+		expect(textureBlockAsset(tb(456))).toBe("456");
+		expect(textureBlockAsset(tb("rbxassetid://123"))).toBeUndefined();
+		expect(textureBlockAsset({ ...tb("123"), id: "block" })).toBeUndefined();
+	});
+
+	test("a texture block is drawn with its fetched image", () => {
+		const parsed = parseBuildsUpload(
+			upload([{ id: "textureblock", loc: [0, 1, 0, [0, 0, 0]], config: { assetid: { config: "42" } } }]),
+		);
+		if (typeof parsed === "string") throw new Error(parsed);
+		const red = {
+			w: 2,
+			h: 2,
+			rgba: new Uint8Array(16).fill(255).map((v, i) => (i % 4 === 1 || i % 4 === 2 ? 0 : v)),
+		};
+		const bare = renderPlots(parsed.plots).png;
+		const pictured = renderPlots(parsed.plots, new Map([["42", red]])).png;
+		expect(Buffer.from(pictured).equals(Buffer.from(bare))).toBe(false);
+	}, 120_000);
 
 	test("land only for an expected command, gzipped or not, and release the waiter", async () => {
 		const body = new TextEncoder().encode(JSON.stringify(upload([block(0)])));

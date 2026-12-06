@@ -68,5 +68,5 @@ export async function syncPermissionRoles(guild: Guild): Promise<Map<number, str
 	return roleForBit;
 }
 
-// held once claimed or linked; both the re-run guard and the visibility deny key off it, so one role does both
-export const LUA_VERIFIED_ROLE = "Verified";
+// given by /verify to a member who linked their Roblox account
+export const VERIFIED_ROLE = "Verified";

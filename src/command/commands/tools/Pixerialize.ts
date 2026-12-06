@@ -9,7 +9,7 @@ import { can, Perms } from "../../../discord/Permissions.ts";
 import { UserError } from "../../../util/Errors.ts";
 import { Image } from "../../../util/Image.ts";
 import { pixelRateLimit } from "../../../util/PixelRateLimit.ts";
-import { type WarpResponse, WarpTooLarge, WarpUnavailable, warpRequest } from "../../../util/Warp.ts";
+import { readCapped, WarpTooLarge, WarpUnavailable, warpFetch } from "../../../util/Warp.ts";
 import { Command } from "../../Command.ts";
 
 export const Pixerialize = new Command({
@@ -114,17 +114,14 @@ async function decodeToRgba(bytes: Buffer): Promise<{ data: Uint8Array; width: n
 	return decoded.bitmap;
 }
 
-// returned IP is the one tunneled to, so no DNS-rebinding window between check and fetch
-async function resolvePublic(hostname: string): Promise<string> {
-	const addresses = await dns.promises.lookup(hostname, { all: true });
-	const blocked = addresses.find((a) => ipaddr.process(a.address).range() !== "unicast");
-	if (blocked) throw new Error(`Blocked non-public address: ${blocked.address}`);
-	const first = addresses[0];
-	if (!first) throw new Error("Host did not resolve.");
-	return first.address;
+// WARP refuses private targets itself; this is a second check, before anything is sent
+async function requirePublicHost(url: URL): Promise<void> {
+	const hostname = url.hostname.replace(/^\[(.*)\]$/, "$1"); // IPv6 literals keep their brackets in URL
+	const addresses = await dns.promises.lookup(hostname, { all: true }).catch(() => []);
+	if (addresses.length === 0) throw new UserError(UNREACHABLE);
+	if (addresses.some((a) => ipaddr.process(a.address).range() !== "unicast")) throw new UserError(UNREACHABLE);
 }
 
-// scheme only; IP-level SSRF filtering is in resolvePublic
 function requireHttpUrl(raw: string): URL {
 	let url: URL;
 	try {
@@ -140,48 +137,30 @@ function requireHttpUrl(raw: string): URL {
 
 const UNREACHABLE = "Couldn't fetch that link — it timed out, was unreachable, or points to a blocked host.";
 
-// through WARP so the link's owner never sees the host's address
-async function requestOnce(url: URL): Promise<WarpResponse> {
-	const hostname = url.hostname.replace(/^\[(.*)\]$/, "$1"); // IPv6 literals keep their brackets in URL
+async function download(rawUrl: string): Promise<Buffer> {
+	const url = requireHttpUrl(rawUrl);
+	await requirePublicHost(url);
+
+	let res: Response;
 	try {
-		return await warpRequest(url, await resolvePublic(hostname), { signal: AbortSignal.timeout(10_000) });
+		// through WARP so the link's owner never sees the host's address; redirects are followed through it too
+		res = await warpFetch(url, { signal: AbortSignal.timeout(10_000) });
 	} catch (err) {
 		if (err instanceof WarpUnavailable) throw err; // logged, generic reply; not blamed on the user's link
 		throw new UserError(UNREACHABLE);
 	}
-}
-
-async function readCapped(res: WarpResponse, cap: number): Promise<Buffer> {
+	if (res.status !== 200) {
+		await res.body?.cancel().catch(() => {});
+		throw new UserError(`Couldn't fetch that link (HTTP ${res.status}).`);
+	}
+	const type = res.headers.get("content-type");
+	if (type && !/^\s*image\//i.test(type)) {
+		await res.body?.cancel().catch(() => {});
+		throw new UserError("That link isn't an image.");
+	}
 	try {
-		return await res.body(cap); // capped while streaming; Content-Length can lie
+		return await readCapped(res, Config.pixel.maxUploadBytes);
 	} catch (err) {
 		throw new UserError(err instanceof WarpTooLarge ? tooLargeMessage() : "The image download failed midway.");
 	}
-}
-
-async function download(rawUrl: string): Promise<Buffer> {
-	const cap = Config.pixel.maxUploadBytes;
-	let url = requireHttpUrl(rawUrl);
-
-	for (let hop = 0; hop <= 4; hop++) {
-		const res = await requestOnce(url);
-		const location = res.headers.get("location");
-
-		if (res.status >= 300 && res.status < 400 && location) {
-			res.close();
-			url = requireHttpUrl(new URL(location, url).toString()); // followed manually to re-check each hop's scheme
-			continue;
-		}
-		if (res.status !== 200) {
-			res.close();
-			throw new UserError(`Couldn't fetch that link (HTTP ${res.status}).`);
-		}
-		const type = res.headers.get("content-type");
-		if (type && !/^\s*image\//i.test(type)) {
-			res.close();
-			throw new UserError("That link isn't an image.");
-		}
-		return await readCapped(res, cap);
-	}
-	throw new UserError("That link redirects too many times.");
 }

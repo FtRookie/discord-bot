@@ -7,7 +7,7 @@ import { syncCommandPermissions } from "./discord/CommandPerms.ts";
 import { startHoneypot } from "./discord/Honeypot.ts";
 import { LogColor, logEvent, startLog } from "./discord/Log.ts";
 import { startMessageLog } from "./discord/MessageLog.ts";
-import { ensureRole, syncPermissionRoles } from "./discord/Permissions.ts";
+import { syncPermissionRoles } from "./discord/Permissions.ts";
 import { startReminders } from "./discord/Reminders.ts";
 import { startVoiceRooms } from "./discord/VoiceRooms.ts";
 import { startAccountLinks } from "./game/AccountLinks.ts";
@@ -59,11 +59,6 @@ client.once(Events.ClientReady, async (c) => {
 
 	const guild = c.guilds.cache.get(Config.discord.guildId);
 	if (guild) {
-		// before the permission sync: a deny for a role that doesn't exist yet is silently skipped
-		for (const command of Commands) {
-			if (command.hiddenFromRole) await ensureRole(guild, command.hiddenFromRole);
-		}
-
 		const roleForBit = await syncPermissionRoles(guild);
 		await syncCommandPermissions(guild, Commands, roleForBit);
 	}

@@ -6,6 +6,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { Image } from "../../util/Image.ts";
+import { configValue, textureBlockAsset } from "./AssetImages.ts";
 
 const ASSETS = `${import.meta.dir}/../../../assets/builds`;
 
@@ -25,7 +26,7 @@ const norm = (v: Vec): Vec => {
 
 // ---------- textures ----------
 
-type Texture = { w: number; h: number; rgba: Uint8Array };
+export type Texture = { w: number; h: number; rgba: Uint8Array };
 
 const textureCache = new Map<string, Texture | undefined>();
 function textureOf(assetUri: string): Texture | undefined {
@@ -453,6 +454,35 @@ const decalUse = (list: Decal[] | undefined): DecalUse[] =>
 			offset: d.offset ?? [0, 0],
 		}))
 		.filter((d) => d.tex);
+
+const ALL_FACES = ["Top", "Bottom", "Left", "Right", "Front", "Back"];
+
+// TextureBlock.ts update(): a Decal stretched over each face of its Part, or a Texture tiled at the engine's 2 studs;
+// all six faces, or only Front
+function textureBlockDecals(block: SaveBlock, images: Map<string, Texture>): DecalUse[] {
+	const id = textureBlockAsset(block);
+	const tex = id ? images.get(id) : undefined;
+	if (!tex) return [];
+	const setting = <T>(key: string, kind: string, fallback: T): T => {
+		const v = configValue(block, key);
+		return typeof v === kind ? (v as T) : fallback;
+	};
+	const transparency = setting("transparency", "number", 0);
+	if (!(transparency < 0.95)) return [];
+	const color = configValue(block, "color") as { r?: unknown; g?: unknown; b?: unknown } | undefined;
+	const tint = [channel(color?.r, 255) / 255, channel(color?.g, 255) / 255, channel(color?.b, 255) / 255] as Vec;
+	const stretch = setting("stretch", "boolean", true);
+	const faces = setting("singleFace", "boolean", false) ? ["Front"] : ALL_FACES;
+	return faces.map((face) => ({
+		tex,
+		face,
+		tint,
+		alpha: 1 - Math.max(0, transparency),
+		tile: stretch ? undefined : [2, 2],
+		offset: [0, 0],
+	}));
+}
+
 type Tri = {
 	a: Vec;
 	b: Vec;
@@ -512,7 +542,8 @@ export type SaveBlock = {
 	scl?: string;
 	col?: string;
 	mat?: number;
-	config?: { color?: { config?: { r: number; g: number; b: number } } };
+	/** crossed in unchecked: read each value as unknown */
+	config?: { [key: string]: { config?: unknown } | undefined };
 };
 export type UploadedPlot = { ownerId: number; origin: number[]; blocks: SaveBlock[] };
 /** One server's upload: occupied plots, and how many blocks it left out to stay under its cap */
@@ -576,7 +607,11 @@ const MAX_W = 1600;
 const MAX_H = 1000;
 
 // each plot where it stands relative to the first
-export function renderPlots(plots: UploadedPlot[]): { png: Uint8Array; stats: RenderStats } {
+// images: texture blocks' pictures by asset id, fetched beforehand (AssetImages.ts); a block without one is drawn bare
+export function renderPlots(
+	plots: UploadedPlot[],
+	images = new Map<string, Texture>(),
+): { png: Uint8Array; stats: RenderStats } {
 	const tris: Tri[] = [];
 	const partInfo: PartInfo[] = [];
 	let partId = 0;
@@ -611,7 +646,10 @@ export function renderPlots(plots: UploadedPlot[]): { png: Uint8Array; stats: Re
 
 			const blockMaterial = block.mat !== undefined ? materialIds[block.mat] : undefined;
 			for (const p of parts) {
-				const decals = decalUse(p.decals);
+				const decals =
+					block.id === "textureblock" && p.name === "Part"
+						? textureBlockDecals(block, images)
+						: decalUse(p.decals);
 				const t = p.keepT ? p.t : 1 - alpha;
 				// decals still draw on a part that is itself invisible
 				const decalOnly = p.t >= 0.95 || t >= 0.95;
@@ -694,7 +732,7 @@ export function renderPlots(plots: UploadedPlot[]): { png: Uint8Array; stats: Re
 			const spring = springs[block.id];
 			if (spring) {
 				// SuspensionBlock's build-mode `immediate`: radius from the scale, colour from the config (snapped to a BrickColor in game)
-				const configured = block.config?.color?.config;
+				const configured = configValue(block, "color") as { r?: unknown; g?: unknown; b?: unknown } | undefined;
 				const [cr, cg, cb] = configured
 					? [
 							channel(configured.r, spring.color[0]),

@@ -7,7 +7,7 @@ import { type BuildsUpload, parseBuildsUpload, type UploadedPlot } from "./Build
 // or the ack's response string may carry, so the answering server POSTs them to `/ack/<id>/builds`, split into
 // `part` 1…`of` so no single request nears Roblox's request size limit.
 
-const MAX_PARTS = 16; // the game sends at most 20,000 blocks at 2,000 a post
+const MAX_PARTS = 16; // the game sends at most 20,000 blocks at 1,500 a post
 
 type Waiter = { jobIds: Set<string>; done: () => void };
 type Received = { of: number; parts: Map<number, BuildsUpload> };

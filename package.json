@@ -20,8 +20,7 @@
     "elysia": "^1.4.29",
     "image-size": "^2.0.2",
     "ipaddr.js": "^2.4.0",
-    "jimp": "^1.6.1",
-    "wink-lemmatizer": "^3.0.4"
+    "jimp": "^1.6.1"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.5.4",

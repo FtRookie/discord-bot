@@ -65,7 +65,7 @@ export const Config = {
 		loudPerPlayer: 3, // posts per player per window, so one player cycling sounds cannot flood the channel
 		loudWindowMs: 10 * 60 * 1000,
 		// game.server_stats, sent every 60s per server: a server is in trouble past any of these
-		fpsLow1Percent: 15, // the slowest 1% of server frames, as frames per second
+		slowSeconds: 5, // seconds of the last minute spent in server frames under 20 fps; a short burst stays under it
 		memoryMb: 5000, // Roblox stops a server that runs out of memory, a little above 6 GB
 		minUptimeMinutes: 3, // a server's first minutes are slow on any server
 		remindMs: 30 * 60 * 1000, // a server still in trouble is posted again this often

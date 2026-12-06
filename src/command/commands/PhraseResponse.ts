@@ -6,27 +6,10 @@ import { Match, MatchPreset } from "../../util/StringMatch.ts";
 import { formatDuration, parseDurationSeconds } from "../../util/Time.ts";
 import { Command } from "../Command.ts";
 
-// the /phrase-response override string is one 1/0 per flag, left to right, in this order
-const FLAG_ORDER = [
-	Match.Normalized,
-	Match.Substring,
-	Match.Wildcard,
-	Match.Prefix,
-	Match.Leet,
-	Match.Stretch,
-	Match.Stem,
-];
-export const toBinary = (flags: number) => FLAG_ORDER.map((bit) => (flags & bit ? "1" : "0")).join("");
-
-export function parseFlags(binary: string): number {
-	if (!new RegExp(`^[01]{1,${FLAG_ORDER.length}}$`).test(binary))
-		throw new UserError(`Override must be 1–${FLAG_ORDER.length} binary digits, e.g. \`1010000\`.`);
-	let flags = 0;
-	[...binary].forEach((bit, i) => {
-		if (bit === "1") flags |= FLAG_ORDER[i] ?? 0;
-	});
-	return flags;
-}
+const KNOWN = Object.values(Match).reduce((all, bit) => all | bit, 0);
+// rules stored before Stem was dropped still carry its bit; masked off, they read as the wildcard they now match as
+const modeName = (flags: number) =>
+	Object.entries(MatchPreset).find(([, preset]) => preset === (flags & KNOWN))?.[0] ?? `flags ${flags & KNOWN}`;
 
 export const PhraseResponse = new Command({
 	name: "phrase-response",
@@ -47,7 +30,6 @@ export const PhraseResponse = new Command({
 							"soft — appears as a substring": "soft",
 							"wildcard — each word anywhere, any order": "wildcard",
 							"prefix — a word starts with it": "prefix",
-							"stem — a word in any conjugated / plural form": "stem",
 						},
 					},
 				},
@@ -59,14 +41,6 @@ export const PhraseResponse = new Command({
 					},
 				},
 				response: { string: { description: "What the bot replies with", required: true, maxLength: 1500 } },
-				flags: {
-					string: {
-						description:
-							"Override 1/0 per flag: Normalized Substring Wildcard Prefix Leet Stretch Stem (e.g. 1010000)",
-						minLength: 1,
-						maxLength: 7,
-					},
-				},
 				count: {
 					integer: {
 						description: "Min terms that must match to fire (default: all for wildcard/prefix, else 1)",
@@ -112,8 +86,7 @@ export const PhraseResponse = new Command({
 
 		if (sub === "add") {
 			const preset = interaction.options.getString("mode", true) as keyof typeof MatchPreset;
-			const override = interaction.options.getString("flags");
-			const flags = override ? parseFlags(override) : MatchPreset[preset];
+			const flags = MatchPreset[preset];
 			const input = interaction.options.getString("terms", true);
 			const response = interaction.options.getString("response", true);
 
@@ -159,7 +132,7 @@ export const PhraseResponse = new Command({
 			});
 			const past = timeout === false ? "going quiet past" : "timing out past";
 			reply =
-				`Added — fires when **${count}** of \`${terms.join("`, `")}\` match (flags \`${toBinary(flags)}\`)` +
+				`Added — fires when **${count}** of \`${terms.join("`, `")}\` match (\`${preset}\`)` +
 				`${rate ? `, ${past} ${rate}/min` : ""}` +
 				`${cooldownMs ? `, then quiet for ${formatDuration(`${cooldownMs / 1000}s`)} per user` : ""}.`;
 		} else if (sub === "remove") {
@@ -172,7 +145,7 @@ export const PhraseResponse = new Command({
 				PhraseResponses.length === 0
 					? "No phrase-responses set."
 					: PhraseResponses.map((r, i) => {
-							const meta = [`\`${toBinary(r.flags)}\``, `${r.count}×`];
+							const meta = [modeName(r.flags), `${r.count}×`];
 							if (r.rate) {
 								const past =
 									r.timeout === false
