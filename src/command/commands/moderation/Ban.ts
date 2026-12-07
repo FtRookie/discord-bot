@@ -1,10 +1,11 @@
 import { InteractionContextType, MessageFlags } from "discord.js";
-import { Perms } from "../../../discord/Permissions.ts";
-import { expiryTimestamp, updateRestriction } from "../../../game/OpenCloud.ts";
-import { resolveUser } from "../../../game/RobloxUsers.ts";
-import { blockedWord, screen } from "../../../util/Filter.ts";
-import { formatDuration, parseDurationSeconds } from "../../../util/Time.ts";
-import { auditTag, Command, userOption } from "../../Command.ts";
+import { auditTag, Command, userOption } from "@/command/Command.ts";
+import { Perms } from "@/discord/Permissions.ts";
+import { createCommand, publishAndCollect } from "@/game/GameCommands.ts";
+import { expiryTimestamp, updateRestriction } from "@/game/OpenCloud.ts";
+import { resolveUser } from "@/game/RobloxUsers.ts";
+import { blockedWord, screen } from "@/util/Filter.ts";
+import { formatDuration, parseDurationSeconds } from "@/util/Time.ts";
 
 const PERMANENT_WORDS = ["perm", "permanent", "forever"];
 
@@ -57,6 +58,11 @@ export const Ban = new Command({
 
 		await interaction.deferReply((options.getBoolean("visible") ?? true) ? {} : { flags: MessageFlags.Ephemeral });
 		const user = await resolveUser(options.getString("user", true));
+
+		// struck before the ban removes them, so the server sees it; waits out the ack window, and never blocks the ban
+		await publishAndCollect(createCommand("smite", { userId: user.id })).catch((err) =>
+			console.error(`[ban] smite before banning ${user.id} failed:`, err),
+		);
 
 		const audit = auditTag(interaction);
 		const result = await updateRestriction(user.id, {

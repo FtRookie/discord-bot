@@ -1,8 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { Config } from "../Config.ts";
-import { UserError } from "../util/Errors.ts";
-import { ackFromKafka } from "./Acks.ts";
-import { commandsSince, createCommand, publishAndCollect, publishCommand, toKafkaCommand } from "./GameCommands.ts";
+import { Config } from "@/Config.ts";
+import { ackFromKafka } from "@/game/Acks.ts";
+import {
+	commandsSince,
+	createCommand,
+	publishAndCollect,
+	publishCommand,
+	toKafkaCommand,
+} from "@/game/GameCommands.ts";
+import { UserError } from "@/util/Errors.ts";
 
 const realFetch = globalThis.fetch;
 let urls: string[] = [];

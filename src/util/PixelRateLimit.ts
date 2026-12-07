@@ -1,6 +1,6 @@
-import { Config } from "../Config.ts";
-import { UserError } from "./Errors.ts";
-import { RateWindow } from "./RateLimit.ts";
+import { Config } from "@/Config.ts";
+import { UserError } from "@/util/Errors.ts";
+import { RateWindow } from "@/util/RateLimit.ts";
 
 // keyed per user AND mode, so the public and private allowances drain independently
 const renders = new RateWindow(Config.pixel.windowMs);

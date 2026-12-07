@@ -1,10 +1,10 @@
 import { InteractionContextType } from "discord.js";
-import { ensureRole, Perms, VERIFIED_ROLE } from "../../../discord/Permissions.ts";
-import { normalizeCode, redeemCode } from "../../../game/AccountLinks.ts";
-import { grantAchievement, grantAtLeast, LUA_BLOCK_ID, refreshPlayer } from "../../../game/Grants.ts";
-import { lookupNames } from "../../../game/RobloxUsers.ts";
-import { UserError } from "../../../util/Errors.ts";
-import { Command } from "../../Command.ts";
+import { Command } from "@/command/Command.ts";
+import { ensureRole, Perms, VERIFIED_ROLE } from "@/discord/Permissions.ts";
+import { normalizeCode, redeemCode } from "@/game/AccountLinks.ts";
+import { grantAchievement, grantAtLeast, LUA_BLOCK_ID, refreshPlayer } from "@/game/Grants.ts";
+import { lookupNames } from "@/game/RobloxUsers.ts";
+import { UserError } from "@/util/Errors.ts";
 
 export const Verify = new Command({
 	name: "verify",

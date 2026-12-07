@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { gzipSync } from "node:zlib";
-import { textureBlockAsset } from "./AssetImages.ts";
-import { parseBuildsUpload, renderPlots, type SaveBlock } from "./BuildRender.ts";
-import { dropBuilds, expectBuilds, heldBuilds, recordBuilds, waitBuilds } from "./BuildUploads.ts";
+import { textureBlockAsset } from "@/game/builds/AssetImages.ts";
+import { parseBuildsUpload, renderPlots, type SaveBlock } from "@/game/builds/BuildRender.ts";
+import { dropBuilds, expectBuilds, heldBuilds, recordBuilds, waitBuilds } from "@/game/builds/BuildUploads.ts";
 
 const origin = (z: number) => [359, -16383, z, 1, 0, 0, 0, 1, 0, 0, 0, 1];
 const block = (x: number, col?: string) => ({ id: "block", loc: [x, 1.5, 0, [0, 0, 0]], ...(col ? { col } : {}) });

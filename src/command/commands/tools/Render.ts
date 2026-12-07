@@ -1,10 +1,10 @@
 import { AttachmentBuilder, InteractionContextType, MessageFlags } from "discord.js";
-import { Config } from "../../../Config.ts";
-import { can, Perms } from "../../../discord/Permissions.ts";
-import { UserError } from "../../../util/Errors.ts";
-import { Image } from "../../../util/Image.ts";
-import { pixelRateLimit } from "../../../util/PixelRateLimit.ts";
-import { Command } from "../../Command.ts";
+import { Config } from "@/Config.ts";
+import { Command } from "@/command/Command.ts";
+import { can, Perms } from "@/discord/Permissions.ts";
+import { UserError } from "@/util/Errors.ts";
+import { Image } from "@/util/Image.ts";
+import { pixelRateLimit } from "@/util/PixelRateLimit.ts";
 
 export const Render = new Command({
 	name: "render",

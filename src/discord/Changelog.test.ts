@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { parseLatestEntry } from "./Changelog.ts";
+import { parseLatestEntry } from "@/discord/Changelog.ts";
 
 const entry = (fields: string) => `\t{\n${fields}\n\t},\n`;
 const file = (...entries: string[]) => `export const UpdateLogs = [\n${entries.join("")}];\n`;

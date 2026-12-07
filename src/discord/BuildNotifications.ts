@@ -1,5 +1,5 @@
 import { type Client, Events, type Message } from "discord.js";
-import { Config } from "../Config.ts";
+import { Config } from "@/Config.ts";
 
 function isBuildSuccess(message: Message): boolean {
 	if (message.author.id !== Config.discord.githubWebhookId) return false; // only the GitHub webhook's posts

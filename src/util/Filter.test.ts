@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { screen } from "./Filter.ts";
+import { screen } from "@/util/Filter.ts";
 
 describe("the broadcast word filter", () => {
 	test("clean words that contain a listed word pass", () => {

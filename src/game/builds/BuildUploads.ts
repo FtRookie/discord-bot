@@ -1,6 +1,6 @@
 import { gunzipSync } from "node:zlib";
-import { Config } from "../../Config.ts";
-import { type BuildsUpload, parseBuildsUpload, type UploadedPlot } from "./BuildRender.ts";
+import { Config } from "@/Config.ts";
+import { type BuildsUpload, parseBuildsUpload, type UploadedPlot } from "@/game/builds/BuildRender.ts";
 
 // The geometry half of a `builds` command. The command and its acknowledgement travel like every other (Kafka
 // and MessagingService out, `game.command_execution` and /ack back); the blocks are far past what a Kafka topic
@@ -86,15 +86,17 @@ export function recordBuilds(
 }
 
 function merge(received: Received): ServerBuilds {
-	const plots = new Map<number, UploadedPlot>();
+	// a player's saved slots are separate plots with one owner
+	const plots = new Map<string, UploadedPlot>();
 	let truncated = 0;
 	for (const [, post] of [...received.parts].sort(([a], [b]) => a - b)) {
 		truncated += post.truncated;
 		for (const plot of post.plots) {
-			const seen = plots.get(plot.ownerId);
+			const key = `${plot.ownerId}/${plot.slot ?? ""}`;
+			const seen = plots.get(key);
 			if (seen)
 				seen.blocks.push(...plot.blocks); // a plot can span several posts
-			else plots.set(plot.ownerId, { ...plot, blocks: [...plot.blocks] });
+			else plots.set(key, { ...plot, blocks: [...plot.blocks] });
 		}
 	}
 	return { plots: [...plots.values()], truncated, missing: received.of - received.parts.size };

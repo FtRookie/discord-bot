@@ -1,7 +1,5 @@
 import { afterAll, beforeAll, describe, expect, setSystemTime, test } from "bun:test";
-import { PhraseResponse } from "../command/commands/PhraseResponse.ts";
-import { db } from "../util/Database.ts";
-import { MatchPreset } from "../util/StringMatch.ts";
+import { PhraseResponse } from "@/command/commands/PhraseResponse.ts";
 import {
 	addPhraseResponse,
 	matchPhrase,
@@ -13,7 +11,9 @@ import {
 	rowToRule,
 	shouldTimeout,
 	startCooldown,
-} from "./PhraseResponses.ts";
+} from "@/responses/PhraseResponses.ts";
+import { db } from "@/util/Database.ts";
+import { MatchPreset } from "@/util/StringMatch.ts";
 
 // This module owns one table and loads it at import, so the run has to give back whatever was already there.
 const original = [...PhraseResponses];

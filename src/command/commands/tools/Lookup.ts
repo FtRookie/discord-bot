@@ -1,12 +1,12 @@
 import { InteractionContextType } from "discord.js";
-import { Config } from "../../../Config.ts";
-import { when } from "../../../discord/Log.ts";
-import { can, Perms } from "../../../discord/Permissions.ts";
-import { type AccountLink, linkByDiscord, linkByRoblox } from "../../../game/AccountLinks.ts";
-import { type RobloxUser, resolveUser } from "../../../game/RobloxUsers.ts";
-import { UserError } from "../../../util/Errors.ts";
-import { RateWindow } from "../../../util/RateLimit.ts";
-import { Command, userOption } from "../../Command.ts";
+import { Config } from "@/Config.ts";
+import { Command, userOption } from "@/command/Command.ts";
+import { when } from "@/discord/Log.ts";
+import { can, Perms } from "@/discord/Permissions.ts";
+import { type AccountLink, linkByDiscord, linkByRoblox } from "@/game/AccountLinks.ts";
+import { type RobloxUser, resolveUser } from "@/game/RobloxUsers.ts";
+import { UserError } from "@/util/Errors.ts";
+import { RateWindow } from "@/util/RateLimit.ts";
 
 const lookups = new RateWindow(Config.lookup.windowMs);
 

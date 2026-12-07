@@ -4,7 +4,7 @@ import {
 	type CommandInteractionOption,
 	EmbedBuilder,
 } from "discord.js";
-import { buttons, clip, LogColor, log, logChannel, when } from "./Log.ts";
+import { buttons, clip, LogColor, log, logChannel, when } from "@/discord/Log.ts";
 
 // commands not listed here only read, and log gray
 const COMMAND_COLOR: Record<string, number> = {

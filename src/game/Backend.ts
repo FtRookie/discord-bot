@@ -1,5 +1,5 @@
-import { Config, env } from "../Config.ts";
-import { UserError } from "../util/Errors.ts";
+import { Config, env } from "@/Config.ts";
+import { UserError } from "@/util/Errors.ts";
 
 /** The database has no row for this player: they have never saved. */
 export class PlayerNotFound extends UserError {}

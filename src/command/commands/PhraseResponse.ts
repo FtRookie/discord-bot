@@ -1,10 +1,10 @@
 import { InteractionContextType, MessageFlags } from "discord.js";
-import { Perms } from "../../discord/Permissions.ts";
-import { addPhraseResponse, PhraseResponses, removePhraseResponse } from "../../responses/PhraseResponses.ts";
-import { UserError } from "../../util/Errors.ts";
-import { Match, MatchPreset } from "../../util/StringMatch.ts";
-import { formatDuration, parseDurationSeconds } from "../../util/Time.ts";
-import { Command } from "../Command.ts";
+import { Command } from "@/command/Command.ts";
+import { Perms } from "@/discord/Permissions.ts";
+import { addPhraseResponse, PhraseResponses, removePhraseResponse } from "@/responses/PhraseResponses.ts";
+import { UserError } from "@/util/Errors.ts";
+import { Match, MatchPreset } from "@/util/StringMatch.ts";
+import { formatDuration, parseDurationSeconds } from "@/util/Time.ts";
 
 const KNOWN = Object.values(Match).reduce((all, bit) => all | bit, 0);
 // rules stored before Stem was dropped still carry its bit; masked off, they read as the wildcard they now match as

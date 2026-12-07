@@ -27,6 +27,14 @@
 			"preset": "recommended",
 			"suspicious": { "noExplicitAny": "error" },
 			"style": {
+				"noRestrictedImports": {
+					"level": "error",
+					"options": {
+						"patterns": [
+							{ "group": ["./*", "../*"], "message": "Import from \"@/…\", the path under src." }
+						]
+					}
+				},
 				"useConsistentMemberAccessibility": {
 					"level": "warn",
 					"options": { "accessibility": "noPublic" }

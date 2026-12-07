@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { Config } from "../Config.ts";
-import { UserError } from "../util/Errors.ts";
-import { getBlockGrants, getStorageGrant, grantAtLeast, grantBlock } from "./Grants.ts";
+import { Config } from "@/Config.ts";
+import { getBlockGrants, getStorageGrant, grantAtLeast, grantBlock } from "@/game/Grants.ts";
+import { UserError } from "@/util/Errors.ts";
 
 type Call = { url: string; method: string; auth: string | null; body: unknown };
 

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { Config } from "../Config.ts";
-import { type KafkaEnvelope, kafkaSubscribe } from "./Kafka.ts";
+import { Config } from "@/Config.ts";
+import { type KafkaEnvelope, kafkaSubscribe } from "@/game/Kafka.ts";
 
 const envelope = (eventId: string): KafkaEnvelope => ({ eventId, topic: "t", at: 1, data: {} });
 

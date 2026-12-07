@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { forget, missing, remember, revise, type Snapshot, WINDOW, window } from "./Archive.ts";
+import { forget, missing, remember, revise, type Snapshot, WINDOW, window } from "@/discord/Archive.ts";
 
 let next = 1000n;
 const snap = (channelId: string, content = "hi"): Snapshot => ({

@@ -1,8 +1,8 @@
-import { Config } from "../Config.ts";
-import { LogColor, logEvent } from "../discord/Log.ts";
-import { RateWindow } from "../util/RateLimit.ts";
-import { type KafkaEnvelope, kafkaSubscribe } from "./Kafka.ts";
-import { lookupNames } from "./RobloxUsers.ts";
+import { Config } from "@/Config.ts";
+import { LogColor, logEvent } from "@/discord/Log.ts";
+import { type KafkaEnvelope, kafkaSubscribe } from "@/game/Kafka.ts";
+import { lookupNames } from "@/game/RobloxUsers.ts";
+import { RateWindow } from "@/util/RateLimit.ts";
 
 // Game events read from Kafka and posted to the /log channel: a speaker playing distorted or
 // bass-boosted audio, and a server whose performance has fallen past the thresholds in Config.alerts.

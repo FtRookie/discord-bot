@@ -1,23 +1,24 @@
-import type { Command } from "./Command.ts";
-import { Announce } from "./commands/moderation/Announce.ts";
-import { Ban } from "./commands/moderation/Ban.ts";
-import { Banlog } from "./commands/moderation/Banlog.ts";
-import { Blocks } from "./commands/moderation/Blocks.ts";
-import { Builds } from "./commands/moderation/Builds.ts";
-import { Kick } from "./commands/moderation/Kick.ts";
-import { LogCommand } from "./commands/moderation/LogCommand.ts";
-import { Players } from "./commands/moderation/Players.ts";
-import { Servers } from "./commands/moderation/Servers.ts";
-import { Storage } from "./commands/moderation/Storage.ts";
-import { Unban } from "./commands/moderation/Unban.ts";
-import { PhraseResponse } from "./commands/PhraseResponse.ts";
-import { Reaction } from "./commands/Reaction.ts";
-import { Reply } from "./commands/Reply.ts";
-import { Lookup } from "./commands/tools/Lookup.ts";
-import { Pixerialize } from "./commands/tools/Pixerialize.ts";
-import { Reminder } from "./commands/tools/Reminder.ts";
-import { Render } from "./commands/tools/Render.ts";
-import { Verify } from "./commands/tools/Verify.ts";
+import type { Command } from "@/command/Command.ts";
+import { Announce } from "@/command/commands/moderation/Announce.ts";
+import { Ban } from "@/command/commands/moderation/Ban.ts";
+import { Banlog } from "@/command/commands/moderation/Banlog.ts";
+import { Blocks } from "@/command/commands/moderation/Blocks.ts";
+import { Builds } from "@/command/commands/moderation/Builds.ts";
+import { Kick } from "@/command/commands/moderation/Kick.ts";
+import { LogCommand } from "@/command/commands/moderation/LogCommand.ts";
+import { Players } from "@/command/commands/moderation/Players.ts";
+import { Servers } from "@/command/commands/moderation/Servers.ts";
+import { Smite } from "@/command/commands/moderation/Smite.ts";
+import { Storage } from "@/command/commands/moderation/Storage.ts";
+import { Unban } from "@/command/commands/moderation/Unban.ts";
+import { PhraseResponse } from "@/command/commands/PhraseResponse.ts";
+import { Reaction } from "@/command/commands/Reaction.ts";
+import { Reply } from "@/command/commands/Reply.ts";
+import { Lookup } from "@/command/commands/tools/Lookup.ts";
+import { Pixerialize } from "@/command/commands/tools/Pixerialize.ts";
+import { Reminder } from "@/command/commands/tools/Reminder.ts";
+import { Render } from "@/command/commands/tools/Render.ts";
+import { Verify } from "@/command/commands/tools/Verify.ts";
 
 export const Commands = [
 	Reaction,
@@ -26,6 +27,7 @@ export const Commands = [
 	Announce,
 	Ban,
 	Kick,
+	Smite,
 	Unban,
 	Banlog,
 	Render,

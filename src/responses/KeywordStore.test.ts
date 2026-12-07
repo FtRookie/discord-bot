@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { db } from "../util/Database.ts";
-import { keywordStore } from "./KeywordStore.ts";
+import { keywordStore } from "@/responses/KeywordStore.ts";
+import { db } from "@/util/Database.ts";
 
 // A table of its own, so the reactions and replies the bot is actually using are never touched.
 const TABLE = "keyword_store_test";

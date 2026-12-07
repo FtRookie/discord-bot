@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Client } from "discord.js";
-import { db, replaceAll } from "../util/Database.ts";
+import { db, replaceAll } from "@/util/Database.ts";
 
 export type Reminder = { id: string; userId: string; channelId: string; message: string; fireAt: number };
 

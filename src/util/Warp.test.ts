@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { Config } from "../Config.ts";
-import { readCapped, WarpTooLarge, WarpUnavailable, warpFetch } from "./Warp.ts";
+import { Config } from "@/Config.ts";
+import { readCapped, WarpTooLarge, WarpUnavailable, warpFetch } from "@/util/Warp.ts";
 
 const realPort = Config.warp.port;
 afterEach(() => {

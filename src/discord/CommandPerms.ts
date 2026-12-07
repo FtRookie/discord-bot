@@ -1,8 +1,8 @@
 import { ApplicationCommandPermissionType, type Guild } from "discord.js";
-import { env } from "../Config.ts";
-import type { Command } from "../command/Command.ts";
-import { Perms } from "./Permissions.ts";
-import { getRefreshToken, setRefreshToken } from "./RefreshToken.ts";
+import { env } from "@/Config.ts";
+import type { Command } from "@/command/Command.ts";
+import { Perms } from "@/discord/Permissions.ts";
+import { getRefreshToken, setRefreshToken } from "@/discord/RefreshToken.ts";
 
 const TOKEN_URL = "https://discord.com/api/oauth2/token";
 

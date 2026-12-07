@@ -1,4 +1,4 @@
-import { Config } from "../Config.ts";
+import { Config } from "@/Config.ts";
 
 /** WARP's local proxy is down: an operator problem, not the user's link */
 export class WarpUnavailable extends Error {}

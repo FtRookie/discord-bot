@@ -1,7 +1,7 @@
 import { type Client, EmbedBuilder, Events, type Message, type PartialMessage } from "discord.js";
-import { Config } from "../Config.ts";
-import { channels, forget, missing, remember, revise, type Snapshot, snap, window } from "./Archive.ts";
-import { buttons, clip, LogColor, log, logChannel, when } from "./Log.ts";
+import { Config } from "@/Config.ts";
+import { channels, forget, missing, remember, revise, type Snapshot, snap, window } from "@/discord/Archive.ts";
+import { buttons, clip, LogColor, log, logChannel, when } from "@/discord/Log.ts";
 
 // plain-text footer, so IDs stay selectable on desktop
 const ids = (authorId: string | undefined, messageId: string) => ({

@@ -1,25 +1,19 @@
 import { AttachmentBuilder, InteractionContextType } from "discord.js";
-import { Config } from "../../../Config.ts";
-import { type Page, type PageBody, paginate } from "../../../discord/Paginate.ts";
-import { Perms } from "../../../discord/Permissions.ts";
-import { type CommandAck, targetedVerdict } from "../../../game/Acks.ts";
-import { assetImages } from "../../../game/builds/AssetImages.ts";
-import type { UploadedPlot } from "../../../game/builds/BuildRender.ts";
-import type { RenderReply, RenderRequest } from "../../../game/builds/BuildRenderWorker.ts";
-import {
-	dropBuilds,
-	expectBuilds,
-	heldBuilds,
-	type ServerBuilds,
-	waitBuilds,
-} from "../../../game/builds/BuildUploads.ts";
-import { createCommand, publishAndCollect } from "../../../game/GameCommands.ts";
-import { lookupNames, resolveUser } from "../../../game/RobloxUsers.ts";
-import { Command, userOption } from "../../Command.ts";
+import { Config } from "@/Config.ts";
+import { Command, userOption } from "@/command/Command.ts";
+import { type Page, type PageBody, paginate } from "@/discord/Paginate.ts";
+import { Perms } from "@/discord/Permissions.ts";
+import { type CommandAck, targetedVerdict } from "@/game/Acks.ts";
+import { assetImages } from "@/game/builds/AssetImages.ts";
+import type { UploadedPlot } from "@/game/builds/BuildRender.ts";
+import type { RenderReply, RenderRequest } from "@/game/builds/BuildRenderWorker.ts";
+import { dropBuilds, expectBuilds, heldBuilds, type ServerBuilds, waitBuilds } from "@/game/builds/BuildUploads.ts";
+import { createCommand, publishAndCollect } from "@/game/GameCommands.ts";
+import { lookupNames, resolveUser } from "@/game/RobloxUsers.ts";
 
 export const Builds = new Command({
 	name: "builds",
-	description: "Pictures of what everyone has built, one page per player, live servers only",
+	description: "Pictures of what everyone has built, one page per player; a player on no server shows saved builds",
 	permissions: Perms.Inspect,
 	contexts: InteractionContextType.Guild,
 	ephemeral: true,
@@ -50,6 +44,17 @@ export const Builds = new Command({
 				.sort((a, b) => Number(held.has(b.jobId)) - Number(held.has(a.jobId)))
 				.slice(0, Config.builds.maxServers);
 			if (answering.length === 0) {
+				const reader = acks[0];
+				if (
+					player &&
+					!target &&
+					reader &&
+					!acks.some((a) => a.outcome === "Fail") &&
+					targetedVerdict(acks).kind === "absent"
+				) {
+					await savedBuilds(interaction, player, reader.jobId);
+					return;
+				}
 				await interaction.editReply({
 					content: nobody(acks, target, player?.name),
 					allowedMentions: { parse: [] },
@@ -76,8 +81,7 @@ export const Builds = new Command({
 					`\`${a.jobId}\` ${a.outcome === "Fail" ? "errored" : "refused"}: ${a.response ?? "no reason given"}`,
 			);
 
-		// one render at a time, so a page opened next is not slowed by every other and the box is never saturated
-		let queue: Promise<unknown> = Promise.resolve();
+		const rendered = renderQueue();
 		const pages: Page[] = answering.flatMap((ack, index): Page[] => {
 			const server = `**Server ${index + 1} / ${answering.length}** \`${ack.jobId}\` [${ack.kind ?? "?"}]`;
 			const upload = uploads.get(ack.jobId);
@@ -90,15 +94,7 @@ export const Builds = new Command({
 
 			return plots.map((plot, i) => {
 				const heading = `${server} · plot ${i + 1} / ${plots.length}`;
-				const text = plotText(heading, plot, upload, names);
-				return {
-					make: (signal) => {
-						const made = queue.then(() => picture(text, plot, signal));
-						queue = made.catch(() => {});
-						return made;
-					},
-					loading: `${text}\nRendering…`,
-				};
+				return rendered(plotText(heading, plot, upload, names), plot);
 			});
 		});
 		if (failures.length > 0) pages.push(failures.join("\n").slice(0, 2000));
@@ -106,6 +102,72 @@ export const Builds = new Command({
 		await paginate(interaction, pages);
 	},
 });
+
+// the player is on no server: one that answered reads their last exit and last run from the save store instead
+async function savedBuilds(
+	interaction: Parameters<typeof Builds.execute>[0],
+	player: { id: number; name: string },
+	jobId: string,
+): Promise<void> {
+	const absent = `__${player.name}__ is on no server.`;
+	const command = createCommand("savedBuilds", { userId: player.id }, jobId);
+	expectBuilds(command.id);
+	let upload: ServerBuilds | undefined;
+	try {
+		const ack = (await publishAndCollect(command)).find((a) => a.jobId === jobId);
+		if (ack?.outcome !== "Success") {
+			const why = !ack
+				? "the server stopped answering"
+				: ack.outcome === "Unsupported"
+					? "the server is on a build without `savedBuilds`"
+					: `${ack.outcome}: ${ack.response ?? "no reason given"}`;
+			await interaction.editReply({
+				content: `${absent} Could not read their saved builds — ${why}.`.slice(0, 2000),
+				allowedMentions: { parse: [] },
+			});
+			return;
+		}
+
+		await interaction.editReply({
+			content: `${absent} Reading their saved builds…`,
+			allowedMentions: { parse: [] },
+		});
+		upload = (await waitBuilds(command.id, [jobId], Config.builds.uploadWaitMs)).get(jobId);
+	} finally {
+		dropBuilds(command.id);
+	}
+	if (!upload) {
+		await interaction.editReply({
+			content: `${absent} The server said yes, but its upload never arrived.`,
+			allowedMentions: { parse: [] },
+		});
+		return;
+	}
+
+	const saved = upload;
+	const names = new Map([[player.id, player.name]]);
+	const rendered = renderQueue();
+	const pages = saved.plots.map((plot, i): Page => {
+		const heading = `${absent} Saved slot **${plot.slot ?? "?"}** · ${i + 1} / ${saved.plots.length}`;
+		if (plot.blocks.length > 0) return rendered(plotText(heading, plot, saved, names), plot);
+		if (plot.error === "empty") return `${heading}\nNothing saved.`;
+		return `${heading}\nCould not read: ${plot.error ?? "no blocks"}`.slice(0, 2000);
+	});
+	await paginate(interaction, pages);
+}
+
+// one render at a time, so a page opened next is not slowed by every other and the box is never saturated
+function renderQueue(): (text: string, plot: UploadedPlot) => Page {
+	let queue: Promise<unknown> = Promise.resolve();
+	return (text, plot) => ({
+		make: (signal) => {
+			const made = queue.then(() => picture(text, plot, signal));
+			queue = made.catch(() => {});
+			return made;
+		},
+		loading: `${text}\nRendering…`,
+	});
+}
 
 function blockList(plot: UploadedPlot, budget: number): string {
 	const counts = new Map<string, number>();

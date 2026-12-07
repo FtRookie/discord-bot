@@ -1,5 +1,5 @@
 import { describe, expect, setSystemTime, test } from "bun:test";
-import { RateWindow } from "./RateLimit.ts";
+import { RateWindow } from "@/util/RateLimit.ts";
 
 describe("RateWindow", () => {
 	test("counts only what it has recorded", () => {

@@ -6,7 +6,7 @@ import {
 	SlashCommandBuilder,
 	type SlashCommandSubcommandBuilder,
 } from "discord.js";
-import { Perms } from "../discord/Permissions.ts";
+import { Perms } from "@/discord/Permissions.ts";
 
 type OptionBase = {
 	description: string;

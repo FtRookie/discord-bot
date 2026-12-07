@@ -1,12 +1,12 @@
 import type { Message } from "discord.js";
-import { Config } from "../Config.ts";
-import { LogColor, logEvent, when, who } from "../discord/Log.ts";
-import { Perms, permsOf } from "../discord/Permissions.ts";
-import { MatchPreset, matches } from "../util/StringMatch.ts";
-import type { PhraseRule } from "./PhraseResponses.ts";
-import { matchPhrase, mentionRule, onCooldown, shouldTimeout, startCooldown } from "./PhraseResponses.ts";
-import { Reactions } from "./Reactions.ts";
-import { Replies } from "./Replies.ts";
+import { Config } from "@/Config.ts";
+import { LogColor, logEvent, when, who } from "@/discord/Log.ts";
+import { Perms, permsOf } from "@/discord/Permissions.ts";
+import type { PhraseRule } from "@/responses/PhraseResponses.ts";
+import { matchPhrase, mentionRule, onCooldown, shouldTimeout, startCooldown } from "@/responses/PhraseResponses.ts";
+import { Reactions } from "@/responses/Reactions.ts";
+import { Replies } from "@/responses/Replies.ts";
+import { MatchPreset, matches } from "@/util/StringMatch.ts";
 
 // parse: [] so nothing in the text can ping a role or @everyone; repliedUser so the person still gets the
 // notification the bare message.reply() used to give them

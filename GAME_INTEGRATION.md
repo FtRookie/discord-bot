@@ -90,6 +90,7 @@ These commands exist today, all issued from this repo (plus `grantAchievement`, 
 { "id": "<uuid>", "name": "kick",          "issuedAt": 1784850639123, "args": { "userId": 123, "reason": "…" } }
 { "id": "<uuid>", "name": "refreshPlayer", "issuedAt": 1784850639123, "args": { "userId": 123 } }
 { "id": "<uuid>", "name": "builds",        "issuedAt": 1784850639123, "args": { "userId": 123 } }
+{ "id": "<uuid>", "name": "savedBuilds",   "issuedAt": 1784850639123, "args": { "userId": 123 }, "targetJobId": "…" }
 ```
 
 `builds` (`/builds`) asks for a picture of what is built. Roblox cannot render on a server, so the server
@@ -105,6 +106,12 @@ strings, far short of a build. With `userId`, only that player's plot is sent, a
 server that said yes. Each player's plot is a page of its own, rendered when it is first shown or is next
 (`BuildRender.ts`, on a worker thread), with texture blocks' pictures fetched beforehand from Roblox's thumbnails
 API (`AssetImages.ts`).
+
+When `/builds` names a player and every server that answered says `Nothing`, the bot sends `savedBuilds`
+(`args: { userId }`) to one of those servers. It answers `Success` and uploads the same way, with one plot per
+saved slot: "Last exit" and "Last run", each carrying `slot` (its name) and an identity `origin`. A slot with
+no blocks carries `error` instead: `"empty"`, or why the save store could not be read. The bot joins posts by
+`ownerId` and `slot`, and shows each slot as a page.
 
 #### Build pictures: the baked assets
 

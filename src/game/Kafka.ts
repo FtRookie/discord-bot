@@ -1,4 +1,4 @@
-import { Config } from "../Config.ts";
+import { Config } from "@/Config.ts";
 
 // the Kafka client (oe-bun-kafka-client) is the only process talking to Kafka; same box, over loopback
 // optional: unset makes every call here a no-op; must equal the client's `Access Tokens/BOT_TOKEN`

@@ -1,11 +1,11 @@
 import { InteractionContextType } from "discord.js";
-import { Config } from "../../../Config.ts";
-import { Perms } from "../../../discord/Permissions.ts";
-import { targetedVerdict } from "../../../game/Acks.ts";
-import { createCommand, publishAndCollect } from "../../../game/GameCommands.ts";
-import { resolveUser } from "../../../game/RobloxUsers.ts";
-import { blockedWord, screen } from "../../../util/Filter.ts";
-import { Command, userOption } from "../../Command.ts";
+import { Config } from "@/Config.ts";
+import { Command, userOption } from "@/command/Command.ts";
+import { Perms } from "@/discord/Permissions.ts";
+import { targetedVerdict } from "@/game/Acks.ts";
+import { createCommand, publishAndCollect } from "@/game/GameCommands.ts";
+import { resolveUser } from "@/game/RobloxUsers.ts";
+import { blockedWord, screen } from "@/util/Filter.ts";
 
 export const Kick = new Command({
 	name: "kick",

@@ -1,4 +1,4 @@
-import { shown, UserError } from "./Errors.ts";
+import { shown, UserError } from "@/util/Errors.ts";
 
 const UNIT_SECONDS: Record<string, number> = { s: 1, m: 60, h: 3600, d: 86400, w: 604800 };
 

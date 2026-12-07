@@ -1,4 +1,4 @@
-import { HttpError, shown, UserError } from "../util/Errors.ts";
+import { HttpError, shown, UserError } from "@/util/Errors.ts";
 
 export type RobloxUser = { id: number; name: string; displayName: string };
 

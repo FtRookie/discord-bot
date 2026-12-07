@@ -1,4 +1,4 @@
-import { db, replaceAll } from "../util/Database.ts";
+import { db, replaceAll } from "@/util/Database.ts";
 
 export type Keyword = { match: string; value: string };
 

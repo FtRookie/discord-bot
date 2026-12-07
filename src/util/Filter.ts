@@ -3,8 +3,8 @@
 // evasion. Word-boundary based throughout to avoid the "Scunthorpe problem" — clean words like assassin,
 // class, spicy, arsenal, cocktail and Nigeria must never trip it.
 
-import { UserError } from "./Errors.ts";
-import { Match, matches } from "./StringMatch.ts";
+import { UserError } from "@/util/Errors.ts";
+import { Match, matches } from "@/util/StringMatch.ts";
 
 // Matched at a LEADING word boundary, so suffixed forms ("shitty", "bitches") and stretched letters
 // ("shiiit") are caught. Only words no common clean word begins with belong here.

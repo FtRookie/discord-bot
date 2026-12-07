@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { Config } from "../Config.ts";
+import { Config } from "@/Config.ts";
 import {
 	DatabaseTracker,
 	judgedForPerformance,
@@ -9,8 +9,8 @@ import {
 	serverProblems,
 	statsFromKafka,
 	urgentAnticheatFromKafka,
-} from "./GameAlerts.ts";
-import type { KafkaEnvelope } from "./Kafka.ts";
+} from "@/game/GameAlerts.ts";
+import type { KafkaEnvelope } from "@/game/Kafka.ts";
 
 const envelope = (topic: string, data: unknown): KafkaEnvelope => ({
 	eventId: "e",

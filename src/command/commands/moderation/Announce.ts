@@ -1,12 +1,12 @@
 import { InteractionContextType } from "discord.js";
-import { Config } from "../../../Config.ts";
-import { Perms } from "../../../discord/Permissions.ts";
-import type { CommandAck } from "../../../game/Acks.ts";
-import { targetedVerdict } from "../../../game/Acks.ts";
-import { createCommand, publishAndCollect } from "../../../game/GameCommands.ts";
-import { UserError } from "../../../util/Errors.ts";
-import { blockedWord, screen } from "../../../util/Filter.ts";
-import { Command } from "../../Command.ts";
+import { Config } from "@/Config.ts";
+import { Command } from "@/command/Command.ts";
+import { Perms } from "@/discord/Permissions.ts";
+import type { CommandAck } from "@/game/Acks.ts";
+import { targetedVerdict } from "@/game/Acks.ts";
+import { createCommand, publishAndCollect } from "@/game/GameCommands.ts";
+import { UserError } from "@/util/Errors.ts";
+import { blockedWord, screen } from "@/util/Filter.ts";
 
 // capped, so a wide failure can't overflow Discord's message limit
 const jobIds = (acks: CommandAck[]): string => {

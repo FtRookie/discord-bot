@@ -1,6 +1,6 @@
-import { closeCommand } from "./Acks.ts";
-import { backendRequest, PlayerNotFound } from "./Backend.ts";
-import { createCommand, publishCommand } from "./GameCommands.ts";
+import { closeCommand } from "@/game/Acks.ts";
+import { backendRequest, PlayerNotFound } from "@/game/Backend.ts";
+import { createCommand, publishCommand } from "@/game/GameCommands.ts";
 
 export type BlockLimits = { readonly [blockId: string]: number };
 

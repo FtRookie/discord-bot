@@ -1,4 +1,4 @@
-import { type KafkaEnvelope, kafkaSubscribe } from "./Kafka.ts";
+import { type KafkaEnvelope, kafkaSubscribe } from "@/game/Kafka.ts";
 
 export type ServerKind = "public" | "private" | "reserved";
 

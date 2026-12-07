@@ -1,5 +1,5 @@
-import { Replies } from "../../responses/Replies.ts";
-import { keywordCommand } from "../KeywordCommand.ts";
+import { keywordCommand } from "@/command/KeywordCommand.ts";
+import { Replies } from "@/responses/Replies.ts";
 
 export const Reply = keywordCommand({
 	name: "reply",

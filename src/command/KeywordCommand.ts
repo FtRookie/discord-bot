@@ -1,7 +1,7 @@
 import { InteractionContextType, MessageFlags } from "discord.js";
-import { Perms } from "../discord/Permissions.ts";
-import type { Keyword, keywordStore } from "../responses/KeywordStore.ts";
-import { Command } from "./Command.ts";
+import { Command } from "@/command/Command.ts";
+import { Perms } from "@/discord/Permissions.ts";
+import type { Keyword, keywordStore } from "@/responses/KeywordStore.ts";
 
 /** /reaction and /reply: add, remove and list a keyword binding over a store. */
 export function keywordCommand(args: {

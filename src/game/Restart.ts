@@ -1,10 +1,10 @@
-import { Config } from "../Config.ts";
-import { LogColor, logEvent, when } from "../discord/Log.ts";
-import { clearState, getState, PENDING_RESTART, setState } from "../util/Database.ts";
-import { closeCommand, knownServers, peekAcks } from "./Acks.ts";
-import type { CommandEnvelope } from "./GameCommands.ts";
-import { createCommand, getCommand, publishCommand } from "./GameCommands.ts";
-import { restartServers } from "./OpenCloud.ts";
+import { Config } from "@/Config.ts";
+import { LogColor, logEvent, when } from "@/discord/Log.ts";
+import { closeCommand, knownServers, peekAcks } from "@/game/Acks.ts";
+import type { CommandEnvelope } from "@/game/GameCommands.ts";
+import { createCommand, getCommand, publishCommand } from "@/game/GameCommands.ts";
+import { restartServers } from "@/game/OpenCloud.ts";
+import { clearState, getState, PENDING_RESTART, setState } from "@/util/Database.ts";
 
 // in-game warning before a restart, unless the publish names its own; same as the game's
 export const defaultRestartText = "A new update is live!";

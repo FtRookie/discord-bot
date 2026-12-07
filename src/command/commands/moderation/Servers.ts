@@ -1,11 +1,11 @@
 import { InteractionContextType } from "discord.js";
-import { Config } from "../../../Config.ts";
-import { paginate } from "../../../discord/Paginate.ts";
-import { Perms } from "../../../discord/Permissions.ts";
-import type { CommandAck } from "../../../game/Acks.ts";
-import { knownServers } from "../../../game/Acks.ts";
-import { createCommand, publishAndCollect } from "../../../game/GameCommands.ts";
-import { Command } from "../../Command.ts";
+import { Config } from "@/Config.ts";
+import { Command } from "@/command/Command.ts";
+import { paginate } from "@/discord/Paginate.ts";
+import { Perms } from "@/discord/Permissions.ts";
+import type { CommandAck } from "@/game/Acks.ts";
+import { knownServers } from "@/game/Acks.ts";
+import { createCommand, publishAndCollect } from "@/game/GameCommands.ts";
 
 const SERVERS_PER_PAGE = 10; // a shorter list stays one button-less message, a longer one paginates
 

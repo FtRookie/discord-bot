@@ -1,7 +1,7 @@
-import { Config } from "../Config.ts";
-import { db, getState, replaceAll, setState } from "../util/Database.ts";
-import { RateWindow } from "../util/RateLimit.ts";
-import { countMatches, MatchPreset } from "../util/StringMatch.ts";
+import { Config } from "@/Config.ts";
+import { db, getState, replaceAll, setState } from "@/util/Database.ts";
+import { RateWindow } from "@/util/RateLimit.ts";
+import { countMatches, MatchPreset } from "@/util/StringMatch.ts";
 
 /** How a rule is triggered. A mention is not text, so no Match flags can express it. */
 export type PhraseTrigger = "phrase" | "mention";

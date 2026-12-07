@@ -1,9 +1,9 @@
 import { timingSafeEqual } from "node:crypto";
 import { Elysia, t } from "elysia";
-import { Config, env } from "../Config.ts";
-import { recordAck } from "./Acks.ts";
-import { recordBuilds } from "./builds/BuildUploads.ts";
-import { commandsSince } from "./GameCommands.ts";
+import { Config, env } from "@/Config.ts";
+import { recordAck } from "@/game/Acks.ts";
+import { recordBuilds } from "@/game/builds/BuildUploads.ts";
+import { commandsSince } from "@/game/GameCommands.ts";
 
 const equals = (a: string, b: string) => {
 	const left = Buffer.from(a);

@@ -4,13 +4,13 @@ import { InteractionContextType } from "discord.js";
 import { imageSize } from "image-size";
 import * as ipaddr from "ipaddr.js";
 import { Jimp } from "jimp";
-import { Config } from "../../../Config.ts";
-import { can, Perms } from "../../../discord/Permissions.ts";
-import { UserError } from "../../../util/Errors.ts";
-import { Image } from "../../../util/Image.ts";
-import { pixelRateLimit } from "../../../util/PixelRateLimit.ts";
-import { readCapped, WarpTooLarge, WarpUnavailable, warpFetch } from "../../../util/Warp.ts";
-import { Command } from "../../Command.ts";
+import { Config } from "@/Config.ts";
+import { Command } from "@/command/Command.ts";
+import { can, Perms } from "@/discord/Permissions.ts";
+import { UserError } from "@/util/Errors.ts";
+import { Image } from "@/util/Image.ts";
+import { pixelRateLimit } from "@/util/PixelRateLimit.ts";
+import { readCapped, WarpTooLarge, WarpUnavailable, warpFetch } from "@/util/Warp.ts";
 
 export const Pixerialize = new Command({
 	name: "pixerialize",

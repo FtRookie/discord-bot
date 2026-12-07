@@ -1,9 +1,9 @@
 import { type Client, EmbedBuilder, Events, type Message } from "discord.js";
-import { Config } from "../Config.ts";
-import { db } from "../util/Database.ts";
-import { LogColor, log, when, who } from "./Log.ts";
-import { sweepAll } from "./MessageLog.ts";
-import { permsOf } from "./Permissions.ts";
+import { Config } from "@/Config.ts";
+import { LogColor, log, when, who } from "@/discord/Log.ts";
+import { sweepAll } from "@/discord/MessageLog.ts";
+import { permsOf } from "@/discord/Permissions.ts";
+import { db } from "@/util/Database.ts";
 
 let client: Client;
 

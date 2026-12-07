@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { Config } from "../Config.ts";
-import { pollActs, publishFromKafka, skipPublishEvent } from "./Publish.ts";
-import { defaultRestartText } from "./Restart.ts";
+import { Config } from "@/Config.ts";
+import { pollActs, publishFromKafka, skipPublishEvent } from "@/game/Publish.ts";
+import { defaultRestartText } from "@/game/Restart.ts";
 
 describe("the game.publish event and the Roblox poll act once per publish", () => {
 	const minute = 60_000;

@@ -5,8 +5,8 @@
 // A software rasterizer with no dependencies; the data it reads is baked by scripts/bake-build-assets.ts.
 
 import { existsSync, readFileSync } from "node:fs";
-import { Image } from "../../util/Image.ts";
-import { configValue, textureBlockAsset } from "./AssetImages.ts";
+import { configValue, textureBlockAsset } from "@/game/builds/AssetImages.ts";
+import { Image } from "@/util/Image.ts";
 
 const ASSETS = `${import.meta.dir}/../../../assets/builds`;
 
@@ -545,7 +545,8 @@ export type SaveBlock = {
 	/** crossed in unchecked: read each value as unknown */
 	config?: { [key: string]: { config?: unknown } | undefined };
 };
-export type UploadedPlot = { ownerId: number; origin: number[]; blocks: SaveBlock[] };
+/** `slot` names a saved slot read in place of a live plot; `error` says why such a slot has no blocks */
+export type UploadedPlot = { ownerId: number; origin: number[]; blocks: SaveBlock[]; slot?: string; error?: string };
 /** One server's upload: occupied plots, and how many blocks it left out to stay under its cap */
 export type BuildsUpload = { plots: UploadedPlot[]; truncated: number };
 export type RenderStats = { blocks: number; unknown: string[] };
@@ -561,7 +562,13 @@ export function parseBuildsUpload(raw: unknown): BuildsUpload | string {
 
 	const plots: UploadedPlot[] = [];
 	let total = 0;
-	for (const p of body.plots as { ownerId?: unknown; origin?: unknown; blocks?: unknown }[]) {
+	for (const p of body.plots as {
+		ownerId?: unknown;
+		origin?: unknown;
+		blocks?: unknown;
+		slot?: unknown;
+		error?: unknown;
+	}[]) {
 		if (!isNum(p?.ownerId) || !Array.isArray(p.origin) || p.origin.length !== 12 || !p.origin.every(isNum))
 			return "a plot is malformed";
 		if (!Array.isArray(p.blocks)) return "a plot has no block list";
@@ -583,7 +590,14 @@ export function parseBuildsUpload(raw: unknown): BuildsUpload | string {
 				(b.mat === undefined || isNum(b.mat))
 			);
 		}) as SaveBlock[];
-		plots.push({ ownerId: p.ownerId, origin: p.origin as number[], blocks });
+		const text = (v: unknown) => (typeof v === "string" ? v.slice(0, 200) : undefined);
+		plots.push({
+			ownerId: p.ownerId,
+			origin: p.origin as number[],
+			blocks,
+			slot: text(p.slot),
+			error: text(p.error),
+		});
 	}
 
 	const truncated = isNum(body.truncated) && body.truncated > 0 ? Math.floor(body.truncated) : 0;

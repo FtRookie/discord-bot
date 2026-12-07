@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import type { Command } from "./Command.ts";
-import { Commands } from "./Commands.ts";
+import type { Command } from "@/command/Command.ts";
+import { Commands } from "@/command/Commands.ts";
 
 // Discord's documented ceilings. The builder enforces the name and description ones itself and rejects a 26th
 // choice, but it accepts a 26th option and lets duplicate option names through, so those fail at registration

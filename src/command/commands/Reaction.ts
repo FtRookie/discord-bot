@@ -1,5 +1,5 @@
-import { Reactions } from "../../responses/Reactions.ts";
-import { keywordCommand } from "../KeywordCommand.ts";
+import { keywordCommand } from "@/command/KeywordCommand.ts";
+import { Reactions } from "@/responses/Reactions.ts";
 
 export const Reaction = keywordCommand({
 	name: "reaction",

@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { Config } from "../Config.ts";
-import { UserError } from "../util/Errors.ts";
-import type { AckListener, CommandAck } from "./Acks.ts";
-import { closeCommand, collectAcks, openCommand } from "./Acks.ts";
-import { type KafkaEnvelope, kafkaEnabled, kafkaPublish } from "./Kafka.ts";
-import { publishMessage } from "./OpenCloud.ts";
+import { Config } from "@/Config.ts";
+import type { AckListener, CommandAck } from "@/game/Acks.ts";
+import { closeCommand, collectAcks, openCommand } from "@/game/Acks.ts";
+import { type KafkaEnvelope, kafkaEnabled, kafkaPublish } from "@/game/Kafka.ts";
+import { publishMessage } from "@/game/OpenCloud.ts";
+import { UserError } from "@/util/Errors.ts";
 
 export const COMMAND_TOPIC = "COMMAND";
 

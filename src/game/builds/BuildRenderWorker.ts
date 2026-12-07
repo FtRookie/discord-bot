@@ -1,7 +1,7 @@
 // renderPlots on its own thread: a picture takes seconds of solid CPU, which on the main thread would stall the
 // gateway heartbeat and every other command for as long.
 
-import { type RenderStats, renderPlots, type Texture, type UploadedPlot } from "./BuildRender.ts";
+import { type RenderStats, renderPlots, type Texture, type UploadedPlot } from "@/game/builds/BuildRender.ts";
 
 declare const self: Worker;
 

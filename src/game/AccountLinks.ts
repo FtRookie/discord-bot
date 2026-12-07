@@ -1,5 +1,5 @@
-import { db } from "../util/Database.ts";
-import { type KafkaEnvelope, kafkaSubscribe } from "./Kafka.ts";
+import { type KafkaEnvelope, kafkaSubscribe } from "@/game/Kafka.ts";
+import { db } from "@/util/Database.ts";
 
 // the game shows a player a short-lived code and publishes it on game.account_link; /verify redeems it
 db.run(`

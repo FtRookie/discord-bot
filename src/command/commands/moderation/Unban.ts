@@ -1,8 +1,8 @@
 import { InteractionContextType } from "discord.js";
-import { Perms } from "../../../discord/Permissions.ts";
-import { getRestriction, updateRestriction } from "../../../game/OpenCloud.ts";
-import { resolveUser } from "../../../game/RobloxUsers.ts";
-import { auditTag, Command, userOption } from "../../Command.ts";
+import { auditTag, Command, userOption } from "@/command/Command.ts";
+import { Perms } from "@/discord/Permissions.ts";
+import { getRestriction, updateRestriction } from "@/game/OpenCloud.ts";
+import { resolveUser } from "@/game/RobloxUsers.ts";
 
 export const Unban = new Command({
 	name: "unban",

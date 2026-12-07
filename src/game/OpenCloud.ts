@@ -1,5 +1,5 @@
-import { Config, env } from "../Config.ts";
-import { HttpError, UserError } from "../util/Errors.ts";
+import { Config, env } from "@/Config.ts";
+import { HttpError, UserError } from "@/util/Errors.ts";
 
 // Roblox Open Cloud v2 user-restrictions (game bans):
 // https://create.roblox.com/docs/cloud/reference/features/bans-and-blocks

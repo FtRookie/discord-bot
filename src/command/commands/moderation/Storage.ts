@@ -1,8 +1,8 @@
 import { InteractionContextType } from "discord.js";
-import { Perms } from "../../../discord/Permissions.ts";
-import { getStorageGrant, grantStorage, refreshPlayer } from "../../../game/Grants.ts";
-import { resolveUser } from "../../../game/RobloxUsers.ts";
-import { Command, userOption } from "../../Command.ts";
+import { Command, userOption } from "@/command/Command.ts";
+import { Perms } from "@/discord/Permissions.ts";
+import { getStorageGrant, grantStorage, refreshPlayer } from "@/game/Grants.ts";
+import { resolveUser } from "@/game/RobloxUsers.ts";
 
 const MB = 1024 * 1024;
 const BASE_MB = 5; // the game's PLAYER_STORAGE_CAP; the grant is added on top

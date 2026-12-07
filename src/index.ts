@@ -1,22 +1,22 @@
 import { Client, Events, GatewayIntentBits, type Guild, Partials } from "discord.js";
-import { Config, env } from "./Config.ts";
-import { Commands } from "./command/Commands.ts";
-import { runCommand } from "./command/Dispatch.ts";
-import { startBuildNotifications } from "./discord/BuildNotifications.ts";
-import { syncCommandPermissions } from "./discord/CommandPerms.ts";
-import { startHoneypot } from "./discord/Honeypot.ts";
-import { LogColor, logEvent, startLog } from "./discord/Log.ts";
-import { startMessageLog } from "./discord/MessageLog.ts";
-import { syncPermissionRoles } from "./discord/Permissions.ts";
-import { startReminders } from "./discord/Reminders.ts";
-import { startVoiceRooms } from "./discord/VoiceRooms.ts";
-import { startAccountLinks } from "./game/AccountLinks.ts";
-import { startKafkaAcks } from "./game/Acks.ts";
-import { startGameAlerts } from "./game/GameAlerts.ts";
-import { startGameChannel } from "./game/GameChannel.ts";
-import { startWatchers } from "./game/Publish.ts";
-import { respondToMessage } from "./responses/MessageResponder.ts";
-import { seedBuiltinRules } from "./responses/PhraseResponses.ts";
+import { Config, env } from "@/Config.ts";
+import { Commands } from "@/command/Commands.ts";
+import { runCommand } from "@/command/Dispatch.ts";
+import { startBuildNotifications } from "@/discord/BuildNotifications.ts";
+import { syncCommandPermissions } from "@/discord/CommandPerms.ts";
+import { startHoneypot } from "@/discord/Honeypot.ts";
+import { LogColor, logEvent, startLog } from "@/discord/Log.ts";
+import { startMessageLog } from "@/discord/MessageLog.ts";
+import { syncPermissionRoles } from "@/discord/Permissions.ts";
+import { startReminders } from "@/discord/Reminders.ts";
+import { startVoiceRooms } from "@/discord/VoiceRooms.ts";
+import { startAccountLinks } from "@/game/AccountLinks.ts";
+import { startKafkaAcks } from "@/game/Acks.ts";
+import { startGameAlerts } from "@/game/GameAlerts.ts";
+import { startGameChannel } from "@/game/GameChannel.ts";
+import { startWatchers } from "@/game/Publish.ts";
+import { respondToMessage } from "@/responses/MessageResponder.ts";
+import { seedBuiltinRules } from "@/responses/PhraseResponses.ts";
 
 const client = new Client({
 	intents: [

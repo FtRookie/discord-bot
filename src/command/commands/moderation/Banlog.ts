@@ -1,9 +1,9 @@
 import { InteractionContextType } from "discord.js";
-import { Perms } from "../../../discord/Permissions.ts";
-import { expiryTimestamp, getRestriction, listBanLogs } from "../../../game/OpenCloud.ts";
-import { lookupNames, resolveUser } from "../../../game/RobloxUsers.ts";
-import { formatDuration, relativeTime } from "../../../util/Time.ts";
-import { Command, userOption } from "../../Command.ts";
+import { Command, userOption } from "@/command/Command.ts";
+import { Perms } from "@/discord/Permissions.ts";
+import { expiryTimestamp, getRestriction, listBanLogs } from "@/game/OpenCloud.ts";
+import { lookupNames, resolveUser } from "@/game/RobloxUsers.ts";
+import { formatDuration, relativeTime } from "@/util/Time.ts";
 
 export const Banlog = new Command({
 	name: "banlog",

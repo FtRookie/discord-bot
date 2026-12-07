@@ -1,8 +1,8 @@
 import { type Interaction, MessageFlags } from "discord.js";
-import { logCommandRun } from "../discord/CommandLog.ts";
-import { can } from "../discord/Permissions.ts";
-import { UserError } from "../util/Errors.ts";
-import { Commands } from "./Commands.ts";
+import { Commands } from "@/command/Commands.ts";
+import { logCommandRun } from "@/discord/CommandLog.ts";
+import { can } from "@/discord/Permissions.ts";
+import { UserError } from "@/util/Errors.ts";
 
 // self-serve commands whose every use would only be noise in the log
 const UNLOGGED = new Set(["reminder", "verify"]);

@@ -1,8 +1,8 @@
 import { InteractionContextType } from "discord.js";
-import { Perms } from "../../../discord/Permissions.ts";
-import { getBlockGrants, grantBlock, refreshPlayer } from "../../../game/Grants.ts";
-import { resolveUser } from "../../../game/RobloxUsers.ts";
-import { Command, userOption } from "../../Command.ts";
+import { Command, userOption } from "@/command/Command.ts";
+import { Perms } from "@/discord/Permissions.ts";
+import { getBlockGrants, grantBlock, refreshPlayer } from "@/game/Grants.ts";
+import { resolveUser } from "@/game/RobloxUsers.ts";
 
 export const Blocks = new Command({
 	name: "blocks",

@@ -1,7 +1,7 @@
 import type { Client } from "discord.js";
-import { Config, env } from "../Config.ts";
-import { richTextToMarkdown } from "../util/RichText.ts";
-import { LogColor, logEvent } from "./Log.ts";
+import { Config, env } from "@/Config.ts";
+import { LogColor, logEvent } from "@/discord/Log.ts";
+import { richTextToMarkdown } from "@/util/RichText.ts";
 
 // A publish opens a window in which the newest changelog entry may be posted, provided its date is within a
 // day of the publish (timezone tolerance). Posting it, or finding it already posted, closes the window early.

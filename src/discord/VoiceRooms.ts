@@ -8,8 +8,8 @@ import {
 	type VoiceBasedChannel,
 	type VoiceState,
 } from "discord.js";
-import { Config } from "../Config.ts";
-import { db } from "../util/Database.ts";
+import { Config } from "@/Config.ts";
+import { db } from "@/util/Database.ts";
 
 // joining the hub twice before the first room exists would otherwise make two
 const creating = new Set<string>();

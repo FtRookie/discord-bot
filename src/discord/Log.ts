@@ -8,7 +8,7 @@ import {
 	MessageFlags,
 	type User,
 } from "discord.js";
-import { clearState, getState, setState } from "../util/Database.ts";
+import { clearState, getState, setState } from "@/util/Database.ts";
 
 const KEY = "log-channel";
 

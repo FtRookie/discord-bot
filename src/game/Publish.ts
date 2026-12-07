@@ -1,9 +1,9 @@
 import type { Client } from "discord.js";
-import { Config, env } from "../Config.ts";
-import { armChangelog, syncChangelog } from "../discord/Changelog.ts";
-import { LogColor, logEvent, when } from "../discord/Log.ts";
-import { type KafkaEnvelope, kafkaSubscribe } from "./Kafka.ts";
-import { announceAndRestart, defaultRestartText, resumePendingRestart } from "./Restart.ts";
+import { Config, env } from "@/Config.ts";
+import { armChangelog, syncChangelog } from "@/discord/Changelog.ts";
+import { LogColor, logEvent, when } from "@/discord/Log.ts";
+import { type KafkaEnvelope, kafkaSubscribe } from "@/game/Kafka.ts";
+import { announceAndRestart, defaultRestartText, resumePendingRestart } from "@/game/Restart.ts";
 
 let lastPlaceUpdate: number | undefined;
 
