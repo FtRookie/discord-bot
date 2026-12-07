@@ -1,9 +1,6 @@
 import type { Guild, Role } from "discord.js";
 
-/**
- * Sole authority on who may run what: can() checks it before any handler. Discord's default-member gate only
- * hides gated commands in the client. Bits, not a rank ladder, so capabilities don't imply each other.
- */
+/** Independent bits, not ranks; can() is the only check, Discord's command gate only hides commands. */
 export const Perms = {
 	None: 0,
 	Unlimited: 1 << 0, // exempt from rate limits (/render, /pixerialize, /lookup)
@@ -14,10 +11,8 @@ export const Perms = {
 	Owner: 1 << 5, // owner and co-owners; no role is created for it
 } as const;
 
-export const ALL_PERMS = Object.values(Perms).reduce((all, bit) => all | bit, 0);
+const ALL_PERMS = Object.values(Perms).reduce((all, bit) => all | bit, 0);
 
-// Discord user ID → the bits they hold. Absent IDs hold nothing, so an unlisted user's whole reach is the
-// commands requiring Perms.None.
 const userGrants: Record<string, number> = {
 	"484529511468236802": ALL_PERMS, // FtRookie
 	"384696699576123393": Perms.Moderate | Perms.Announce | Perms.Inspect | Perms.Unlimited, // Samlovebutter
@@ -33,27 +28,25 @@ export function can(userId: string, required: number): boolean {
 	return (permsOf(userId) & required) === required;
 }
 
-/** Needs Manage Roles, bot's own role above the created one. */
+/** Needs Manage Roles, with the bot's own role above the created one. */
 export async function ensureRole(guild: Guild, name: string): Promise<Role | undefined> {
 	const existing = guild.roles.cache.find((role) => role.name === name);
 	if (existing) return existing;
 	return (await guild.roles.create({ name, mentionable: false }).catch(() => undefined)) ?? undefined;
 }
 
-// None means "no role" and Owner is the admin-only sentinel; every other flag gets a Discord role
 const ROLE_FLAGS = Object.entries(Perms).filter(([name, bit]) => bit !== Perms.None && name !== "Owner");
 
-// roles only for per-role visibility (Server Settings → Integrations) and showing grants; can() reads userGrants
+/** The roles only set command visibility and show grants; can() reads userGrants, not roles. */
 export async function syncPermissionRoles(guild: Guild): Promise<Map<number, string>> {
-	const roleForBit = new Map<number, string>(); // bit → roleId
+	const roleForBit = new Map<number, string>();
 	for (const [name, bit] of ROLE_FLAGS) {
-		// matched by name, reused across restarts
 		const existing = guild.roles.cache.find((role) => role.name === name);
 		const role = existing ?? (await guild.roles.create({ name, mentionable: false }).catch(() => null));
 		if (role) roleForBit.set(bit, role.id);
 	}
 
-	// listed users only: sweeping every member for a stray role needs the privileged Guild Members intent
+	// listed users only: checking every member needs the privileged Guild Members intent
 	for (const [userId, bits] of Object.entries(userGrants)) {
 		const member = await guild.members.fetch(userId).catch(() => null);
 		if (!member) continue;
@@ -68,5 +61,5 @@ export async function syncPermissionRoles(guild: Guild): Promise<Map<number, str
 	return roleForBit;
 }
 
-// given by /verify to a member who linked their Roblox account
+/** Given by /verify to a member who linked their Roblox account. */
 export const VERIFIED_ROLE = "Verified";

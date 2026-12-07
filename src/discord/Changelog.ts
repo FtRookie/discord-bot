@@ -3,9 +3,7 @@ import { Config, env } from "@/Config.ts";
 import { LogColor, logEvent } from "@/discord/Log.ts";
 import { richTextToMarkdown } from "@/util/RichText.ts";
 
-// A publish opens a window in which the newest changelog entry may be posted, provided its date is within a
-// day of the publish (timezone tolerance). Posting it, or finding it already posted, closes the window early.
-// Edits to an already-posted entry go through at any time and never re-ping.
+// a new entry is posted only while armed by a publish; edits to a posted entry go through any time
 let armedUntil = 0;
 let armedPublishAt = 0;
 
@@ -28,11 +26,11 @@ export async function syncChangelog(client: Client) {
 		const { message, date } = latest;
 
 		const armed = Date.now() < armedUntil;
-		if (message === lastSynced && !armed) return; // nothing changed since the last full sync
+		if (message === lastSynced && !armed) return;
 
 		const { testMode, pingRoleId } = Config.discord;
 		const channelId = testMode ? Config.discord.testChannelId : Config.discord.channelId;
-		// restrictive allow-list: stray mentions inside changelog text can never ping
+		// an allow-list, so stray mentions in changelog text never ping
 		const allowedMentions = testMode ? { parse: [] } : { roles: [pingRoleId] };
 
 		const channel = await client.channels.fetch(channelId);
@@ -132,10 +130,9 @@ async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): P
 
 type UpdateEntry = { header: string; date: string; lines: string[] };
 
-// first entry is the newest. Fields read in any order up to the next Header: entries carry optional Icon, Effect.
-// A malformed newest entry gives null rather than falling through to an older one.
+/** The first (newest) entry of UpdateLogs.ts; null if it is malformed, never an older one. */
 export function parseLatestEntry(source: string): UpdateEntry | null {
-	// commented-out entries are unreleased updates and must never be posted
+	// commented-out entries are unreleased
 	const code = source
 		.replace(/\/\*[\s\S]*?\*\//g, "")
 		.split("\n")
@@ -155,7 +152,7 @@ export function parseLatestEntry(source: string): UpdateEntry | null {
 
 	const header = richTextToMarkdown((first[1] ?? first[2] ?? "").replace(/\\(.)/g, "$1")).trim();
 	const date = dateMatch[1] ?? "";
-	// convert the whole block first, so a <br/> becomes its own bullet line instead of an unquoted newline
+	// converted before splitting, so a <br/> becomes its own quoted line
 	const lines = richTextToMarkdown(contentMatch[1] ?? "")
 		.split("\n")
 		.map((line) => line.trim())
@@ -173,8 +170,8 @@ function formatUpdateMessage(entry: UpdateEntry, pingRoleId: string): string {
 
 	let kept = quoted.length;
 	let message = wrap(quoted);
+	// Discord's message limit
 	while (message.length > 2000 && kept > 0) {
-		// Discord's message limit
 		kept--;
 		message = wrap([...quoted.slice(0, kept), "> …"]);
 	}

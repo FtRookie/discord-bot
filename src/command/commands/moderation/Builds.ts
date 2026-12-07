@@ -1,4 +1,4 @@
-import { AttachmentBuilder, InteractionContextType } from "discord.js";
+import { AttachmentBuilder, EmbedBuilder, InteractionContextType } from "discord.js";
 import { Config } from "@/Config.ts";
 import { Command, userOption } from "@/command/Command.ts";
 import { type Page, type PageBody, paginate } from "@/discord/Paginate.ts";
@@ -28,8 +28,7 @@ export const Builds = new Command({
 		const playerInput = interaction.options.getString("player");
 		const player = playerInput ? await resolveUser(playerInput) : undefined;
 
-		// published like every command — Kafka `bot.command` plus the MessagingService push — and acknowledged on
-		// `game.command_execution` or /ack; only the blocks come back separately, being far too big for either
+		// acked like any command; the blocks are too big for an ack, so they arrive as a separate upload
 		const command = createCommand("builds", player ? { userId: player.id } : undefined, target);
 		expectBuilds(command.id);
 		let uploads: Map<string, ServerBuilds>;
@@ -83,7 +82,7 @@ export const Builds = new Command({
 
 		const rendered = renderQueue();
 		const pages: Page[] = answering.flatMap((ack, index): Page[] => {
-			const server = `**Server ${index + 1} / ${answering.length}** \`${ack.jobId}\` [${ack.kind ?? "?"}]`;
+			const server = `**Server ${index + 1} / ${answering.length}** · ${ack.kind ?? "?"}\n-# \`${ack.jobId}\``;
 			const upload = uploads.get(ack.jobId);
 			if (!upload) return [`${server}\nSaid yes, but its upload never arrived.`];
 
@@ -93,7 +92,7 @@ export const Builds = new Command({
 			if (plots.length === 0) return [`${server}\nNothing built on ${upload.plots.length} plot(s).`];
 
 			return plots.map((plot, i) => {
-				const heading = `${server} · plot ${i + 1} / ${plots.length}`;
+				const heading = `${server}\n**Plot ${i + 1} / ${plots.length}**`;
 				return rendered(plotText(heading, plot, upload, names), plot);
 			});
 		});
@@ -103,7 +102,7 @@ export const Builds = new Command({
 	},
 });
 
-// the player is on no server: one that answered reads their last exit and last run from the save store instead
+// for a player on no server: a server that answered reads their saves from the save store
 async function savedBuilds(
 	interaction: Parameters<typeof Builds.execute>[0],
 	player: { id: number; name: string },
@@ -148,7 +147,7 @@ async function savedBuilds(
 	const names = new Map([[player.id, player.name]]);
 	const rendered = renderQueue();
 	const pages = saved.plots.map((plot, i): Page => {
-		const heading = `${absent} Saved slot **${plot.slot ?? "?"}** · ${i + 1} / ${saved.plots.length}`;
+		const heading = `${absent}\n**Saved slot ${plot.slot ?? "?"}** · ${i + 1} / ${saved.plots.length}`;
 		if (plot.blocks.length > 0) return rendered(plotText(heading, plot, saved, names), plot);
 		if (plot.error === "empty") return `${heading}\nNothing saved.`;
 		return `${heading}\nCould not read: ${plot.error ?? "no blocks"}`.slice(0, 2000);
@@ -156,62 +155,76 @@ async function savedBuilds(
 	await paginate(interaction, pages);
 }
 
-// one render at a time, so a page opened next is not slowed by every other and the box is never saturated
+// one render at a time, so the next page opened is not slowed by the others and the box is never saturated
 function renderQueue(): (text: string, plot: UploadedPlot) => Page {
 	let queue: Promise<unknown> = Promise.resolve();
-	return (text, plot) => ({
-		make: (signal) => {
-			const made = queue.then(() => picture(text, plot, signal));
-			queue = made.catch(() => {});
-			return made;
-		},
-		loading: `${text}\nRendering…`,
-	});
+	return (text, plot) => {
+		const embeds = [blockList(plot)];
+		return {
+			make: (signal) => {
+				const made = queue.then(() => picture(text, embeds, plot, signal));
+				queue = made.catch(() => {});
+				return made;
+			},
+			loading: `${text}\nRendering…`,
+			embeds,
+		};
+	};
 }
 
-function blockList(plot: UploadedPlot, budget: number): string {
+const EMBED_TEXT = 4096; // Discord's cap on an embed description
+
+/** A plot's block counts as an embed, one kind a line, most used first */
+export function blockList(plot: UploadedPlot): EmbedBuilder {
 	const counts = new Map<string, number>();
 	for (const block of plot.blocks) counts.set(block.id, (counts.get(block.id) ?? 0) + 1);
-	const entries = [...counts].sort(([a, x], [b, y]) => y - x || a.localeCompare(b)).map(([id, n]) => `${id} ×${n}`);
+	const entries = [...counts].sort(([a, x], [b, y]) => y - x || a.localeCompare(b));
+	const width = String(entries[0]?.[1] ?? 0).length;
 
-	const kept: string[] = [];
-	let used = 0;
-	for (const [i, entry] of entries.entries()) {
+	const lines: string[] = [];
+	let used = "```\n```".length;
+	for (const [i, [id, n]] of entries.entries()) {
+		const line = `${String(n).padStart(width)}  ${id}`;
 		const rest = entries.length - i - 1;
-		if (used + entry.length + (rest > 0 ? `, +${rest} more`.length : 0) > budget) break;
-		kept.push(entry);
-		used += entry.length + 2;
+		const tail = rest > 0 ? `\n+${rest} more`.length : 0;
+		if (used + line.length + 1 + tail > EMBED_TEXT) {
+			lines.push(`+${entries.length - i} more`);
+			break;
+		}
+		lines.push(line);
+		used += line.length + 1;
 	}
-	const dropped = entries.length - kept.length;
-	if (dropped === 0) return kept.join(", ");
-	return [...kept, `+${dropped} more`].join(", ");
+	return new EmbedBuilder()
+		.setTitle(`${plot.blocks.length.toLocaleString("en-US")} blocks · ${entries.length} kinds`)
+		.setDescription(`\`\`\`\n${lines.join("\n")}\n\`\`\``);
 }
 
-// without the picture, so it can be shown while the render waits or runs
 function plotText(heading: string, plot: UploadedPlot, upload: ServerBuilds, names: Map<number, string>): string {
-	const owner = `__${names.get(plot.ownerId) ?? "?"}__ (\`${plot.ownerId}\`) — ${plot.blocks.length} block(s)`;
+	const owner = `__${names.get(plot.ownerId) ?? "?"}__ (\`${plot.ownerId}\`)`;
 	const notes = [
 		upload.missing > 0
-			? `${upload.missing} of this server's uploads never arrived, so some blocks may be missing.`
+			? `-# ${upload.missing} of this server's uploads never arrived, so some blocks may be missing.`
 			: "",
-		upload.truncated > 0 ? `${upload.truncated} block(s) over the game's per-server cap were left out.` : "",
+		upload.truncated > 0 ? `-# ${upload.truncated} block(s) over the game's per-server cap were left out.` : "",
 	].filter((n) => n);
-	// the block list gets what is left of Discord's 2,000 characters, keeping room for the line the render adds
-	const fixed = [heading, owner, ...notes].join("\n").length + 1 + RENDER_LINE;
-	return [heading, owner, blockList(plot, 2000 - fixed), ...notes].join("\n");
+	return [heading, owner, ...notes].join("\n");
 }
 
-const RENDER_LINE = 200;
-
-async function picture(text: string, plot: UploadedPlot, signal: AbortSignal): Promise<PageBody> {
+async function picture(
+	text: string,
+	embeds: EmbedBuilder[],
+	plot: UploadedPlot,
+	signal: AbortSignal,
+): Promise<PageBody> {
 	const images = await assetImages([plot], signal);
 	const reply = await renderOffThread({ plots: [plot], images }, signal);
-	if ("error" in reply) return { content: `${text}\nCould not render: ${reply.error}`.slice(0, 2000) };
+	if ("error" in reply) return { content: `${text}\nCould not render: ${reply.error}`.slice(0, 2000), embeds };
 
 	const unknown =
-		reply.stats.unknown.length > 0 ? `\nNot drawn, too new for the bot: ${reply.stats.unknown.join(", ")}.` : "";
+		reply.stats.unknown.length > 0 ? `\n-# Not drawn, too new for the bot: ${reply.stats.unknown.join(", ")}.` : "";
 	return {
 		content: `${text}${unknown}`.slice(0, 2000),
+		embeds,
 		files: [new AttachmentBuilder(Buffer.from(reply.png), { name: "build.png" })],
 	};
 }

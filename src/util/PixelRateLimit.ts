@@ -2,7 +2,7 @@ import { Config } from "@/Config.ts";
 import { UserError } from "@/util/Errors.ts";
 import { RateWindow } from "@/util/RateLimit.ts";
 
-// keyed per user AND mode, so the public and private allowances drain independently
+// keyed per user and mode, so public and private allowances drain separately
 const renders = new RateWindow(Config.pixel.windowMs);
 
 /** Throws past the per-minute allowance for the chosen mode. */

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Client } from "discord.js";
 import { db, replaceAll } from "@/util/Database.ts";
 
-export type Reminder = { id: string; userId: string; channelId: string; message: string; fireAt: number };
+type Reminder = { id: string; userId: string; channelId: string; message: string; fireAt: number };
 
 // setTimeout takes a signed-32-bit delay and fires anything longer at once, so long waits re-arm in chunks
 const MAX_DELAY = 2 ** 31 - 1;
@@ -16,7 +16,7 @@ const save = () => replaceAll("reminders", ["id", "userId", "channelId", "messag
 
 export function startReminders(c: Client) {
 	client = c;
-	for (const reminder of reminders) schedule(reminder); // ones due while the bot was down fire immediately
+	for (const reminder of reminders) schedule(reminder);
 }
 
 export function addReminder(input: Omit<Reminder, "id">): Reminder {

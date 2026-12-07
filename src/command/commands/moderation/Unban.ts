@@ -24,7 +24,6 @@ export const Unban = new Command({
 			});
 			return;
 		}
-		// the unban would otherwise be attributed only to the shared API key
 		await updateRestriction(user.id, {
 			active: false,
 			privateReason: `Unbanned by ${auditTag(interaction)}`.slice(0, 1000),

@@ -2,8 +2,7 @@ import { createServer } from "node:http";
 import { Config, env } from "../src/Config.ts";
 import { setRefreshToken } from "../src/discord/RefreshToken.ts";
 
-// one-time consent flow: register `config.oauth.redirectUri` under the app's OAuth2 settings in the Developer
-// Portal, set DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET, run `bun run authorize`, open the printed URL, approve
+// needs Config.oauth.redirectUri registered under the app's OAuth2 settings in the Developer Portal
 const clientId = env("DISCORD_CLIENT_ID");
 const clientSecret = env("DISCORD_CLIENT_SECRET");
 const { redirectUri, scope } = Config.oauth;

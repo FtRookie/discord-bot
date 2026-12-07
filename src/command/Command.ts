@@ -24,20 +24,18 @@ type Kinds = {
 	channel: OptionBase;
 	member: OptionBase; // a Discord user
 };
-// exactly one kind per option
 type Option = { [K in keyof Kinds]: { [P in K]: Kinds[P] } & { [P in Exclude<keyof Kinds, K>]?: never } }[keyof Kinds];
 
-export type Options = { readonly [name in string]: Option };
+type Options = { readonly [name in string]: Option };
 
-export type Subcommands = { readonly [name in string]: { description: string; options?: Options } };
+type Subcommands = { readonly [name in string]: { description: string; options?: Options } };
 
 /** The Roblox account a command acts on. 40 chars: a username is 3 to 20, the surplus fits a numeric ID */
 export const userOption = (overrides: Partial<StringOption> = {}): Option => ({
 	string: { description: "Username or UserID", required: true, maxLength: 40, ...overrides },
 });
 
-// Matches Discord's command name filter
-const NAME = /^[\p{Ll}\p{Lm}\p{Lo}\p{N}\p{sc=Devanagari}\p{sc=Thai}_-]+$/u;
+const NAME = /^[\p{Ll}\p{Lm}\p{Lo}\p{N}\p{sc=Devanagari}\p{sc=Thai}_-]+$/u; // Discord's command name filter
 function validName(kind: string, name: string): string {
 	if (!NAME.test(name)) {
 		throw new Error(`Invalid ${kind} name "${name}": lowercase letters, digits, underscore and hyphen only`);
@@ -103,7 +101,7 @@ function addOptions(builder: SlashCommandBuilder | SlashCommandSubcommandBuilder
 			);
 		} else if (option.channel) {
 			const spec = option.channel;
-			// text channels only: every current use reads or posts messages in it
+			// text channels only: every current use reads or posts messages
 			builder.addChannelOption((o) =>
 				o
 					.setName(name)
@@ -123,7 +121,7 @@ function addOptions(builder: SlashCommandBuilder | SlashCommandSubcommandBuilder
 	}
 }
 
-// Discord allows one or the other on a command, never both.
+// Discord allows options or subcommands on a command, never both
 type Shape = { options?: Options; subcommands?: never } | { subcommands?: Subcommands; options?: never };
 
 type Args = {
@@ -159,8 +157,7 @@ export class Command {
 		}
 
 		this.permissions = args.permissions ?? Perms.Owner;
-		// hides gated commands from non-admins in the client only — the Perms table still decides who may run
-		// them, and per-role visibility is granted in Server Settings → Integrations
+		// hides the command in the client only; Perms decides who may run it, Server Settings → Integrations who sees it
 		if (this.permissions !== Perms.None) data.setDefaultMemberPermissions(0n);
 		this.data = data;
 		this.execute =

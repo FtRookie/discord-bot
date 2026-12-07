@@ -23,11 +23,10 @@ export function normalizeCode(input: string): string | undefined {
 	return `${compact.slice(0, 4)}-${compact.slice(4)}`;
 }
 
-export function codeFromKafka(envelope: KafkaEnvelope): ({ code: string } & PendingCode) | undefined {
+function codeFromKafka(envelope: KafkaEnvelope): ({ code: string } & PendingCode) | undefined {
 	const data = envelope.data as { userId?: unknown; code?: unknown; expiresAt?: unknown } | null;
-	if (typeof data?.userId !== "number" || typeof data.code !== "string" || typeof data.expiresAt !== "number") {
+	if (typeof data?.userId !== "number" || typeof data.code !== "string" || typeof data.expiresAt !== "number")
 		return undefined;
-	}
 	if (!CODE.test(data.code)) return undefined;
 	return { code: data.code, robloxId: data.userId, expiresAt: data.expiresAt };
 }

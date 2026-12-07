@@ -1,4 +1,4 @@
-// XML character escapes Roblox rich text uses for a literal <, >, " or '; &amp; is handled separately
+// the XML escapes Roblox rich text uses; &amp; is decoded separately
 const NAMED_ENTITIES: Record<string, string> = { lt: "<", gt: ">", quot: '"', apos: "'" };
 
 function fromCodePoint(n: number): string {

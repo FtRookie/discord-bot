@@ -15,12 +15,12 @@ import {
 import { db } from "@/util/Database.ts";
 import { MatchPreset } from "@/util/StringMatch.ts";
 
-// This module owns one table and loads it at import, so the run has to give back whatever was already there.
+// the module loads the live table at import, so the run restores what was there
 const original = [...PhraseResponses];
 
 const clear = () => {
 	PhraseResponses.length = 0;
-	// addPhraseResponse is the only exported write, so an empty table needs a write that ends empty
+	// add and remove are the only exported writes, so emptying the table takes one of each
 	addPhraseResponse({ flags: 0, terms: ["__test_placeholder__"], count: 1, response: "x" });
 	removePhraseResponse(1);
 };
@@ -114,7 +114,7 @@ describe("the timeout switch", () => {
 	});
 });
 
-// addPhraseResponse stores the object it's handed, so PhraseResponses after a write says nothing about a restart's load
+// addPhraseResponse stores the object it's given, so only rowToRule shows what a restart loads
 describe("rowToRule", () => {
 	const row = (over: Partial<Parameters<typeof rowToRule>[0]> = {}) =>
 		rowToRule({
@@ -144,7 +144,6 @@ describe("rowToRule", () => {
 	});
 
 	test("a column missing from the SELECT stays absent rather than reading as set", () => {
-		// what undefined looked like before SELECT was derived from COLUMNS
 		expect("timeout" in row({ timeout: undefined as unknown as null })).toBe(false);
 	});
 
@@ -166,7 +165,7 @@ describe("rowToRule", () => {
 	});
 });
 
-// this validation lives in the command, not the store; stub has only the four accessors add reads
+// the stub has only the accessors the add subcommand reads
 describe("/phrase-response add validation", () => {
 	const add = async (options: Record<string, string | number | boolean>) => {
 		const get = (name: string) => (name in options ? options[name] : null);
@@ -246,7 +245,6 @@ describe("cooldowns", () => {
 		}
 	});
 
-	// the reason startCooldown is not called on the suppressed path
 	test("asking again mid-cooldown does not push the next answer further away", () => {
 		try {
 			setSystemTime(new Date("2026-01-01T00:00:00Z"));
@@ -254,10 +252,10 @@ describe("cooldowns", () => {
 			startCooldown(r, "user");
 
 			setSystemTime(new Date("2026-01-01T00:30:00Z"));
-			expect(onCooldown(r, "user")).toBe(true); // asks again, gets nothing, clock untouched
+			expect(onCooldown(r, "user")).toBe(true);
 
 			setSystemTime(new Date("2026-01-01T01:00:01Z"));
-			expect(onCooldown(r, "user")).toBe(false); // still an hour from the answer, not from the retry
+			expect(onCooldown(r, "user")).toBe(false);
 		} finally {
 			setSystemTime();
 		}

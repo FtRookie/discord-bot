@@ -60,7 +60,7 @@ export const Players = new Command({
 		const target = interaction.options.getString("target") ?? undefined;
 
 		const command = createCommand("players", undefined, target);
-		// a targeted probe has one possible answerer, so there is no partial list worth showing
+		// a targeted probe has one possible answerer, so no partial list
 		const acks = await publishAndCollect(
 			command,
 			target !== undefined

@@ -6,7 +6,7 @@ import { type KafkaEnvelope, kafkaEnabled, kafkaPublish } from "@/game/Kafka.ts"
 import { publishMessage } from "@/game/OpenCloud.ts";
 import { UserError } from "@/util/Errors.ts";
 
-export const COMMAND_TOPIC = "COMMAND";
+const COMMAND_TOPIC = "COMMAND";
 
 export type CommandEnvelope = {
 	id: string;
@@ -16,8 +16,7 @@ export type CommandEnvelope = {
 	targetJobId?: string; // only this server acts, every other answers Nothing; omitted = broadcast
 };
 
-// Recent commands, oldest first — what the game's catch-up poll reads, so a command whose push failed still
-// gets delivered, late. A buffer, not a history: trimmed by age.
+// oldest first; the game's catch-up poll reads it, so a command whose push failed is still delivered late
 const log: CommandEnvelope[] = [];
 const LOG_TTL_MS = 10 * 60 * 1000;
 
@@ -61,10 +60,7 @@ function withdraw(id: string) {
 	if (index >= 0) log.splice(index, 1);
 }
 
-/**
- * Kafka, plus the MessagingService push for a server that can't reach it. Throws only when both fail, with the
- * push's error, worded for a Discord reply.
- */
+/** Kafka plus a MessagingService push; throws only when both fail, with the push's Discord-worded error. */
 export async function publishCommand(command: CommandEnvelope): Promise<void> {
 	if (!kafkaEnabled()) return publishMessage(COMMAND_TOPIC, command);
 

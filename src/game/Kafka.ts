@@ -1,7 +1,6 @@
 import { Config } from "@/Config.ts";
 
-// the Kafka client (oe-bun-kafka-client) is the only process talking to Kafka; same box, over loopback
-// optional: unset makes every call here a no-op; must equal the client's `Access Tokens/BOT_TOKEN`
+// unset makes every call here a no-op; must equal the client's `Access Tokens/BOT_TOKEN`
 const token = (): string | undefined => process.env.KAFKA_TOKEN || undefined;
 
 export type KafkaEnvelope<T = unknown> = {
@@ -44,10 +43,7 @@ async function readSince(key: string, topic: string, since: number): Promise<Kaf
 	return ((await res.json()) as { messages: KafkaEnvelope[] }).messages;
 }
 
-/**
- * Live over WebSocket; a reconnect reads back from shortly before the drop, so `onMessage` may see one twice.
- * `backfillMs` reads back that far on first connect too, for state that must survive a bot restart.
- */
+/** Live over WebSocket. A reconnect, and `backfillMs` on first connect, read back, so `onMessage` may see one twice. */
 export function kafkaSubscribe(
 	topics: string[],
 	onMessage: (envelope: KafkaEnvelope) => void,
@@ -59,8 +55,7 @@ export function kafkaSubscribe(
 		return;
 	}
 
-	// one message the handler cannot take is skipped, not the rest of its batch; a throw out of a WebSocket listener
-	// would also exit the whole process under Bun
+	// a throw would drop the rest of the batch, and out of a WebSocket listener exits the process under Bun
 	const deliver = (envelope: KafkaEnvelope) => {
 		try {
 			onMessage(envelope);
@@ -109,7 +104,7 @@ export function kafkaSubscribe(
 				console.error("[kafka] dropped a frame that is not JSON:", err);
 				return;
 			}
-			// `in` throws on null or a number, out here where nothing would catch it
+			// `in` throws on a non-object, and nothing here would catch it
 			if (typeof message !== "object" || message === null) {
 				console.error("[kafka] dropped a frame that is not an object");
 				return;

@@ -4,8 +4,7 @@ import { logCommandRun } from "@/discord/CommandLog.ts";
 import { can } from "@/discord/Permissions.ts";
 import { UserError } from "@/util/Errors.ts";
 
-// self-serve commands whose every use would only be noise in the log
-const UNLOGGED = new Set(["reminder", "verify"]);
+const UNLOGGED = new Set(["reminder", "verify"]); // self-serve: every use would be noise in the log
 
 export async function runCommand(interaction: Interaction): Promise<void> {
 	if (!interaction.isChatInputCommand()) return;
@@ -13,7 +12,7 @@ export async function runCommand(interaction: Interaction): Promise<void> {
 	if (!command) return;
 	let error: string | undefined;
 	try {
-		// the builders set a guild-only context, but member permissions are unenforceable outside guilds
+		// member permissions can't be enforced outside a guild, whatever context the builder set
 		if (!interaction.inGuild()) throw new UserError("This command only works in a server.");
 		if (!can(interaction.user.id, command.permissions))
 			throw new UserError("You don't have permission to use this.");
@@ -26,7 +25,7 @@ export async function runCommand(interaction: Interaction): Promise<void> {
 			console.error(`[/${interaction.commandName}] failed:`, err);
 			content = "Something went wrong — check the bot logs.";
 		}
-		// best-effort: the interaction may already be dead
+		// the interaction may already have expired
 		const respond =
 			interaction.deferred || interaction.replied
 				? interaction.editReply({ content, allowedMentions: { parse: [] } })

@@ -16,8 +16,7 @@ export const Servers = new Command({
 	contexts: InteractionContextType.Guild,
 	ephemeral: true,
 	async execute(interaction) {
-		// no unicast, and SERVERS can't be subscribed to from outside Roblox, so liveness is broadcast-and-
-		// collect. A fresh id each time makes the answers current by construction, unlike the roster they carry.
+		// no unicast, and SERVERS can't be subscribed to from outside Roblox, so liveness is a broadcast probe
 		const command = createCommand("ping");
 		const acks = await publishAndCollect(command, async (partial) => {
 			// only the first page while answers are still arriving: the buttons belong to the settled list
@@ -43,8 +42,7 @@ function render(acks: CommandAck[], settled: boolean): string[] {
 		];
 	}
 
-	// `response` is game-authored free text; the ping handler puts the player count there. A missing
-	// `kind` means the server predates the field, so its build is likely behind too.
+	// `response` holds the player count; a missing `kind` means a build older than the field
 	const row = (a: CommandAck) => `${a.jobId}  ${a.kind ?? "unknown, maybe stale"}  ${a.response ?? ""}`.trimEnd();
 	const pages =
 		acks.length > 0
@@ -53,8 +51,7 @@ function render(acks: CommandAck[], settled: boolean): string[] {
 				)
 			: [liveHeading];
 
-	// peer-attested entries come from rosters that outlive a server by a few announce intervals, so a name
-	// here can be minutes-dead and is never folded into the live count
+	// peer rosters outlive a server by a few announce intervals, so these stay out of the live count
 	if (silent.length > 0) {
 		const heading = `**${silent.length}** peer-attested but silent — may be stale`;
 		pages[pages.length - 1] += `\n${heading}\n${block(silent, 900)}`;
@@ -70,7 +67,6 @@ function chunk<T>(items: T[], size: number): T[][] {
 }
 
 function block(lines: string[], budget: number): string {
-	// chars, not rows: holds for any jobId length
 	const overflow = (dropped: number) => `…and ${dropped} more`;
 	const kept: string[] = [];
 	let used = "```\n\n```".length + overflow(lines.length).length;

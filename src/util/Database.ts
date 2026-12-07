@@ -1,14 +1,12 @@
 import { Database } from "bun:sqlite";
 import { join } from "node:path";
 
-// Every persisted store lives in this one file at the repo root (gitignored), two levels up from src/util/.
-const file = join(import.meta.dirname, "..", "..", "data.db");
+const file = join(import.meta.dirname, "..", "..", "data.db"); // repo root, gitignored
 
 export const db = new Database(file, { create: true });
 
 // never name a column after a SQLite keyword: `"trigger"` silently degrades to a string literal
-// The default journal mode is deliberate: WAL would leave -wal and -shm files beside the database, which is
-// the sprawl this replaced. One process writes, so WAL buys nothing here.
+// default journal mode on purpose: one process writes, and WAL would leave -wal and -shm files beside it
 db.run(`
 	CREATE TABLE IF NOT EXISTS reactions (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -55,10 +53,7 @@ db.run(`
 	);
 `);
 
-/**
- * Replace a table's contents with `rows`, in order. The store's in-memory array stays authoritative, so row
- * order tracks array order (/phrase-response's 1-based indices). Tables are tiny, change only on a slash command.
- */
+/** Replaces a table's contents with `rows`, in order, so row order tracks the caller's in-memory array. */
 export function replaceAll(table: string, columns: string[], rows: Record<string, unknown>[]): void {
 	const names = columns.map((c) => `"${c}"`).join(", ");
 	const holes = columns.map(() => "?").join(", ");

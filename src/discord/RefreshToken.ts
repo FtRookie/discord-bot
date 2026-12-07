@@ -1,8 +1,7 @@
 import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-// Deliberately not in data.db: this is a credential, and the database is copied, backed up and poked at as
-// ordinary data. Repo root (gitignored), two levels up from src/discord/.
+// a credential, so not in data.db, which is copied and backed up as ordinary data; repo root, gitignored
 const file = join(import.meta.dirname, "..", "..", "oauth.json");
 
 export function getRefreshToken(): string | undefined {

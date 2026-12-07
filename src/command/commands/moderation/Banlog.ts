@@ -71,12 +71,11 @@ export const Banlog = new Command({
 			blocks.push(`${head}\n> ${details.join("\n> ")}`);
 		}
 
-		// whole blocks are dropped, so an entry is never shown half-rendered inside the 2000-char limit
 		let content = "";
 		let kept = 0;
 		for (const block of blocks) {
 			const next = content ? `${content}\n${block}` : block;
-			if (next.length > 1950) break;
+			if (next.length > 1950) break; // Discord's 2000, less room for the "… and N more" line
 			content = next;
 			kept++;
 		}

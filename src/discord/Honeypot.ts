@@ -12,7 +12,6 @@ const banning = new Set<string>();
 
 type PendingUnban = { userId: string; guildId: string; unbanAt: number };
 
-// no human has a reason to post in the honeypot; compromised accounts and spam bots post in every channel they see
 async function trap(message: Message): Promise<void> {
 	if (message.channelId !== Config.honeypot.channelId) return;
 	if (message.author.bot || message.system || !message.inGuild()) return;
@@ -22,7 +21,7 @@ async function trap(message: Message): Promise<void> {
 	if (banning.has(author.id)) return;
 	banning.add(author.id);
 	try {
-		// fetched for the hierarchy check only; a user who already left has no roles to outrank the bot with
+		// null if they already left, and then they have no roles to outrank the bot with
 		const member = message.member ?? (await guild.members.fetch(author.id).catch(() => null));
 		if (member && !member.bannable) {
 			console.warn(
@@ -105,6 +104,6 @@ async function unban(pending: PendingUnban): Promise<void> {
 export function startHoneypot(c: Client): void {
 	client = c;
 	const pending = db.query(`SELECT userId, guildId, unbanAt FROM honeypot_bans`).all() as PendingUnban[];
-	for (const p of pending) schedule(p); // ones due while the bot was down fire immediately
+	for (const p of pending) schedule(p);
 	client.on(Events.MessageCreate, (message) => void trap(message));
 }

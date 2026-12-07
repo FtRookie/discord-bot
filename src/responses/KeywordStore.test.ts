@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { keywordStore } from "@/responses/KeywordStore.ts";
 import { db } from "@/util/Database.ts";
 
-// A table of its own, so the reactions and replies the bot is actually using are never touched.
+// a table of its own, so the live reactions and replies are untouched
 const TABLE = "keyword_store_test";
 db.run(`
 	CREATE TABLE IF NOT EXISTS ${TABLE} (
@@ -40,8 +40,7 @@ describe("keywordStore", () => {
 		expect(rows().map((r) => r.match)).toEqual(["hello"]);
 	});
 
-	// index.ts holds this array across every message, so replacing it rather than mutating it would leave the
-	// message handler scanning a stale copy for the lifetime of the process.
+	// callers hold this array, so replacing it would leave them scanning a stale copy
 	test("items is mutated in place, never reassigned", () => {
 		const held = store.items;
 		store.add("another", "x");

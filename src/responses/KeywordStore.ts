@@ -3,12 +3,12 @@ import { db, replaceAll } from "@/util/Database.ts";
 export type Keyword = { match: string; value: string };
 
 export type keywordStore = {
-	readonly items: Keyword[]; // scanned once per message; same array instance throughout, never reassigned
+	readonly items: Keyword[]; // mutated in place, never reassigned: callers hold this array
 	add(match: string, value: string): void;
 	remove(match: string): boolean;
 };
 
-// column: the value's SQLite name, which differs per table (emoji, text)
+/** `column` is the value's SQLite column, which differs per table (emoji, text). */
 export function keywordStore(table: string, column: string): keywordStore {
 	const items = db.query(`SELECT "match", "${column}" AS value FROM ${table} ORDER BY id`).all() as Keyword[];
 	const save = () =>

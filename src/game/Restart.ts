@@ -6,25 +6,23 @@ import { createCommand, getCommand, publishCommand } from "@/game/GameCommands.t
 import { restartServers } from "@/game/OpenCloud.ts";
 import { clearState, getState, PENDING_RESTART, setState } from "@/util/Database.ts";
 
-// in-game warning before a restart, unless the publish names its own; same as the game's
+/** In-game warning before a restart unless the publish names its own; matches the game's default. */
 export const defaultRestartText = "A new update is live!";
 
 let restartPending = false;
 
-// test mode must never touch real servers; never throws, so it cannot disrupt the publish poll
+/** Never throws, so it cannot disrupt the publish poll; a no-op in test mode. */
 export async function announceAndRestart(text: string) {
 	if (Config.discord.testMode || restartPending) return;
 	restartPending = true;
 
-	// ttl derived from warnMs, so the countdown can't drift from the actual restart. The text carries no
-	// duration of its own — the game states the time left, so a replay to a late joiner stays accurate.
+	// the text states no duration: the game shows the time left, so a replay to a late joiner stays accurate
 	const command = createCommand("restart", {
 		ttl: Math.round(Config.restart.warnMs / 1000),
 		text,
 	});
 
-	// the command enters the log at creation, so a total push failure still reaches servers on their next
-	// catch-up poll. Bailing out here would leave a command servers run anyway, with no restart behind it.
+	// no bail-out: the command is already logged, so servers run it on their next poll even if every push failed
 	if (!(await pushWithRetry(command))) {
 		console.warn("[restart] push failed — servers will pick the command up on their next poll");
 		void logEvent("Restart warning push failed", LogColor.Failed, [
@@ -81,8 +79,7 @@ function scheduleRestart(commandId: string, delayMs: number) {
 	}, delayMs);
 }
 
-// servers that already ran the command recognise its id and re-acknowledge, repairing a lost acknowledgement.
-// Exactly once: a wedged or departed server must not block every future command.
+// servers that already ran it re-acknowledge by id; only once, so a wedged server can't block later commands
 async function reissueIfShort(commandId: string) {
 	const acks = peekAcks(commandId);
 	const known = knownServers(acks);
@@ -100,7 +97,7 @@ async function reissueIfShort(commandId: string) {
 	await publishCommand(command).catch((err) => console.error("[restart] reissue failed:", err));
 }
 
-// text is absent from one written before the warning text could change
+// text is absent in state persisted by older versions
 type PendingRestart = { commandId: string; restartAt: number; text?: string };
 
 function writePending(state: PendingRestart) {
@@ -115,18 +112,18 @@ function clearPending() {
 	clearState(PENDING_RESTART);
 }
 
-// players were warned for it, and the publish poll re-seeds on boot, so nothing else would re-detect the rollout
+/** Players were already warned and the publish poll re-seeds on boot, so nothing else would resume it. */
 export async function resumePendingRestart() {
 	if (Config.discord.testMode) return;
 
 	const stored = getState(PENDING_RESTART);
-	if (!stored) return; // nothing pending is the normal case
+	if (!stored) return;
 
 	let state: PendingRestart;
 	try {
 		state = JSON.parse(stored) as PendingRestart;
 	} catch {
-		clearPending(); // unparseable, so it can never resume — drop it rather than trip every boot
+		clearPending(); // drop it rather than fail every boot
 		return;
 	}
 
@@ -138,8 +135,7 @@ export async function resumePendingRestart() {
 		return;
 	}
 
-	// overdue: the window expired while the bot was down and players have joined since, so the original
-	// countdown means nothing to them — warn from scratch rather than restart into an unwarned shutdown
+	// overdue: players joined since the original warning, so warn afresh rather than restart them unwarned
 	console.warn("[restart] pending restart was overdue — re-warning with a fresh window");
 	clearPending();
 	await announceAndRestart(state.text ?? defaultRestartText);

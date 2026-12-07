@@ -7,13 +7,13 @@ import type { Keyword, keywordStore } from "@/responses/KeywordStore.ts";
 export function keywordCommand(args: {
 	name: string;
 	noun: string;
-	plural: string; // "replies", not "replys"
+	plural: string;
 	description: string;
 	addDescription: string;
 	store: keywordStore;
 	value: { name: string; description: string; maxLength?: number };
 	added: (match: string, value: string) => string; // confirmation for a new binding
-	format: (entry: Keyword) => string; // rendering in the list
+	format: (entry: Keyword) => string;
 }): Command {
 	const { store, noun, plural, value } = args;
 

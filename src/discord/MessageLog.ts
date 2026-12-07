@@ -44,14 +44,13 @@ async function logDeleted(snapshot: Snapshot | undefined, at: Deletion, title: s
 		)
 		.setFooter(ids(snapshot?.authorId, at.messageId));
 
-	// the message itself is gone, so jump to the archived one just before it, or else to the channel
 	const before = window(at.channelId).findLast((s) => BigInt(s.id) < BigInt(at.messageId));
 	const channelUrl = `https://discord.com/channels/${at.guildId}/${at.channelId}`;
 	const jump = before ? `${channelUrl}/${before.id}` : channelUrl;
 	await log(embed, buttons(snapshot?.authorId, jump, "Jump to Context"));
 }
 
-// IDs a sweep already logged, so their delete event arriving afterward doesn't log them twice
+// logged by a sweep, so their later delete event is skipped
 const swept = new Set<string>();
 
 async function onDelete(message: Message | PartialMessage): Promise<void> {
@@ -119,7 +118,7 @@ function queueSweep(channel: string): void {
 }
 
 // logs archived messages that vanished without a delete event reaching the bot
-export async function sweep(channel: string): Promise<void> {
+async function sweep(channel: string): Promise<void> {
 	const oldest = window(channel)[0];
 	if (!oldest) return;
 	try {
@@ -156,7 +155,7 @@ export async function sweep(channel: string): Promise<void> {
 	}
 }
 
-// e.g. after a ban purged someone's messages everywhere
+/** Sweeps every archived channel, e.g. after a ban purged someone's messages. */
 export async function sweepAll(): Promise<void> {
 	for (const channel of [...channels()]) await sweep(channel);
 }

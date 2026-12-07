@@ -2,7 +2,7 @@ import { closeCommand } from "@/game/Acks.ts";
 import { backendRequest, PlayerNotFound } from "@/game/Backend.ts";
 import { createCommand, publishCommand } from "@/game/GameCommands.ts";
 
-export type BlockLimits = { readonly [blockId: string]: number };
+type BlockLimits = { readonly [blockId: string]: number };
 
 type LimitsResponse = { readonly playerID: string; readonly blocks: BlockLimits };
 
@@ -37,7 +37,7 @@ export async function getBlockGrants(userId: number): Promise<BlockLimits> {
 
 type StorageResponse = { readonly playerID: string; readonly storage: number };
 
-// `storage`: characters on top of the game's storage cap; 0 revokes. Held pending like a block grant
+/** `storage`: characters on top of the game's storage cap; 0 revokes. Held pending like a block grant. */
 export async function grantStorage(userId: number, storage: number): Promise<number> {
 	const path = `/player/${userId}/storage`;
 	const result =
@@ -58,7 +58,7 @@ export async function refreshPlayer(userId: number): Promise<void> {
 	closeCommand(command.id);
 }
 
-// a player in no server misses it
+/** A player in no server misses it. */
 export async function grantAchievement(userId: number, achievementId: string): Promise<void> {
 	const command = createCommand("grantAchievement", { userId, achievementId });
 	await publishCommand(command).catch(() => {});

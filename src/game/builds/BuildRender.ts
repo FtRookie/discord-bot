@@ -1,8 +1,6 @@
 // biome-ignore-all lint/style/noNonNullAssertion: a rasterizer indexing typed arrays and fixed-length tuples in its inner loops, where every index is in range by construction
-// A server's builds as an isometric picture. Roblox cannot render on a server, so the game uploads every plot's blocks
-// as a save stores them, and this rebuilds them from the block models the game exported: real meshes, unions from
-// their source parts, material textures, decals, springs, shadows and ambient occlusion, on the plot's own ground.
-// A software rasterizer with no dependencies; the data it reads is baked by scripts/bake-build-assets.ts.
+// Roblox cannot render on a server, so the game uploads each plot's blocks as a save stores them and this rasterizes
+// them from the block models the game exported, baked by scripts/bake-build-assets.ts.
 
 import { existsSync, readFileSync } from "node:fs";
 import { configValue, textureBlockAsset } from "@/game/builds/AssetImages.ts";
@@ -23,8 +21,6 @@ const norm = (v: Vec): Vec => {
 	const l = Math.hypot(...v) || 1;
 	return [v[0] / l, v[1] / l, v[2] / l];
 };
-
-// ---------- textures ----------
 
 export type Texture = { w: number; h: number; rgba: Uint8Array };
 
@@ -67,8 +63,6 @@ function sample(tex: Texture, u: number, v: number): [number, number, number, nu
 	return [tex.rgba[i]!, tex.rgba[i + 1]!, tex.rgba[i + 2]!, tex.rgba[i + 3]!];
 }
 
-// ---------- meshes, decoded ahead of time ----------
-
 // meshes.bin: runs of [u32 vertices, u32 indices, f32 xyz × vertices, u32 × indices]; meshes.json: offsets
 const meshIndex: Record<string, number> = JSON.parse(readFileSync(`${ASSETS}/meshes.json`, "utf8"));
 const meshBytes = readFileSync(`${ASSETS}/meshes.bin`);
@@ -90,8 +84,6 @@ function meshOf(id: string): Mesh | null {
 	}
 	return meshCache.get(num) ?? null;
 }
-
-// ---------- primitives, in part space for a part of size s ----------
 
 const quad = (a: number, b: number, c: number, d: number) => [a, b, c, a, c, d];
 
@@ -379,8 +371,6 @@ function subdividedBox(size: Vec, n: number): Mesh {
 	return { pos: new Float32Array(pos), idx: new Uint32Array(idx) };
 }
 
-// ---------- the build ----------
-
 type ModelPart = {
 	class: string;
 	name: string;
@@ -457,8 +447,7 @@ const decalUse = (list: Decal[] | undefined): DecalUse[] =>
 
 const ALL_FACES = ["Top", "Bottom", "Left", "Right", "Front", "Back"];
 
-// TextureBlock.ts update(): a Decal stretched over each face of its Part, or a Texture tiled at the engine's 2 studs;
-// all six faces, or only Front
+// TextureBlock.ts update(): a Decal stretched over each face of its Part, or a Texture tiled at the engine's 2 studs
 function textureBlockDecals(block: SaveBlock, images: Map<string, Texture>): DecalUse[] {
 	const id = textureBlockAsset(block);
 	const tex = id ? images.get(id) : undefined;
@@ -554,7 +543,7 @@ export type RenderStats = { blocks: number; unknown: string[] };
 const MAX_BLOCKS = 20_000; // the game sends at most this many per server
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
-// crossed in from outside; a malformed block would surface as NaN deep in the rasterizer, so only it is dropped
+/** Validates an upload; a malformed block is dropped rather than surface as NaN in the rasterizer */
 export function parseBuildsUpload(raw: unknown): BuildsUpload | string {
 	if (typeof raw !== "object" || raw === null) return "not an object";
 	const body = raw as { plots?: unknown; truncated?: unknown };
@@ -613,15 +602,13 @@ function scaleOf(block: SaveBlock): Vec {
 	return [1, 1, 1];
 }
 
-// configured colour channel; crossed in with the upload
 const channel = (v: unknown, fallback: number) => (isNum(v) ? Math.max(0, Math.min(255, Math.round(v))) : fallback);
 
 const CAMERA_AZIMUTH = 325; // degrees: looking along the row of plots, the way a player sees them from the road
 const MAX_W = 1600;
 const MAX_H = 1000;
 
-// each plot where it stands relative to the first
-// images: texture blocks' pictures by asset id, fetched beforehand (AssetImages.ts); a block without one is drawn bare
+/** Plots placed relative to the first; a texture block whose asset id is missing from `images` is drawn bare */
 export function renderPlots(
 	plots: UploadedPlot[],
 	images = new Map<string, Texture>(),
@@ -745,7 +732,7 @@ export function renderPlots(
 
 			const spring = springs[block.id];
 			if (spring) {
-				// SuspensionBlock's build-mode `immediate`: radius from the scale, colour from the config (snapped to a BrickColor in game)
+				// SuspensionBlock build-mode `immediate`; the game also snaps the colour to a BrickColor
 				const configured = configValue(block, "color") as { r?: unknown; g?: unknown; b?: unknown } | undefined;
 				const [cr, cg, cb] = configured
 					? [
@@ -899,8 +886,6 @@ export function renderPlots(
 		}
 	}
 
-	// ---------- raster ----------
-
 	const AZ = (CAMERA_AZIMUTH * Math.PI) / 180;
 	const EL = (32 * Math.PI) / 180;
 	const EYE: Vec = [Math.cos(EL) * Math.sin(AZ), Math.sin(EL), Math.cos(EL) * Math.cos(AZ)];
@@ -955,14 +940,12 @@ export function renderPlots(
 	const axisSize = (size: Vec, d: Vec) =>
 		Math.abs(d[0]) * size[0] + Math.abs(d[1]) * size[1] + Math.abs(d[2]) * size[2];
 
-	// ---------- lighting ----------
-
 	const SUN: Vec = [0.82, 0.79, 0.72];
 	const SKY: Vec = [0.5, 0.56, 0.66];
 	const GROUND: Vec = [0.3, 0.28, 0.26];
 	const HALF = norm([LIGHT[0] + EYE[0], LIGHT[1] + EYE[1], LIGHT[2] + EYE[2]]);
+	// [strength, sharpness] of the highlight
 	const shine: Record<string, [number, number]> = {
-		// [strength, sharpness] of the highlight
 		Metal: [0.55, 48],
 		DiamondPlate: [0.45, 32],
 		Glass: [0.5, 80],
@@ -1181,8 +1164,7 @@ export function renderPlots(
 		}
 	});
 
-	// ambient occlusion from the depth buffer: a corner bends toward the eye on both sides of a pixel, a flat or tilted
-	// surface does not, so pairs of opposite samples are compared rather than single ones
+	// AO compares opposite depth samples in pairs: a corner rises toward the eye on both sides, a tilted surface does not
 	const pxPerStud = scale * SS;
 	const aoRadius = Math.min(24, Math.max(3, 0.7 * pxPerStud));
 	const occlusion = new Float32Array(W * H).fill(1);

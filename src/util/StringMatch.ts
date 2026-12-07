@@ -17,11 +17,9 @@ export const MatchPreset = {
 	prefix: Match.Normalized | Match.Prefix,
 } as const;
 
-/** Non-overlapping hits; `indices` and `lengths` are parallel. */
-export type MatchResult = { hits: number; indices: number[]; lengths: number[] };
+type MatchResult = { hits: number; indices: number[]; lengths: number[] };
 
-// Folded when Match.Leet is set. Strictly 1-for-1, so it's length-preserving and match indices still address
-// the original text.
+// strictly 1-for-1, so match indices still address the original text
 const LEET: Record<string, string> = {
 	"@": "a",
 	"4": "a",
@@ -37,15 +35,14 @@ const LEET: Record<string, string> = {
 const foldLeet = (text: string) => Array.from(text, (c) => LEET[c] ?? c).join("");
 const escapeRe = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-// Stretch, whitespace and punctuation tolerance all live in the pattern rather than in a rewritten message,
-// so the reported indices stay true to the original text.
+// tolerance lives in the pattern, not in a rewritten message, so indices stay true to the original text
 function regexBody(term: string, flags: number, wordScope: boolean): string {
 	const atoms = Array.from(term, (c) => (/\s/.test(c) ? "\\s+" : escapeRe(c) + (flags & Match.Stretch ? "+" : "")));
 	const glue = (flags & Match.Normalized) !== 0 && !wordScope ? "\\p{P}*" : "";
 	return atoms.join(glue);
 }
 
-/** Indices are into the ORIGINAL message: only length-preserving folds (Leet, case via regex flag) touch it. */
+/** Non-overlapping hits; indices address the original message. */
 export function matches(message: string, term: string, flags: number): MatchResult {
 	const wordScope = (flags & (Match.Wildcard | Match.Prefix)) !== 0;
 	const searched = flags & Match.Leet ? foldLeet(message) : message;

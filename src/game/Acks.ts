@@ -1,18 +1,16 @@
 import { type KafkaEnvelope, kafkaSubscribe } from "@/game/Kafka.ts";
 
-export type ServerKind = "public" | "private" | "reserved";
+type ServerKind = "public" | "private" | "reserved";
 
-/**
- * A server's reply to a command. Refused: a condition unmet, incl. partial success; Fail: invalid argument or
- * unexpected error; Nothing: declined or already executed; Unsupported: not understood, usually parity mismatch.
- */
-export type Outcome = "Success" | "Refused" | "Fail" | "Nothing" | "Unsupported";
+// Refused: condition unmet, incl. partial success; Fail: bad argument or error; Nothing: declined or already run;
+// Unsupported: not understood, usually a parity mismatch
+type Outcome = "Success" | "Refused" | "Fail" | "Nothing" | "Unsupported";
 
 export type CommandAck = {
 	outcome: Outcome;
 	response?: string;
 	kind?: ServerKind;
-	jobId: string; // the answering server's Roblox game.JobId
+	jobId: string; // Roblox game.JobId
 	roster: string[]; // jobIds it has seen announce themselves
 };
 
@@ -24,7 +22,7 @@ const RANK: Record<Outcome, number> = {
 	Unsupported: 4,
 };
 
-/** Server reached the command at all: anything but Nothing or Unsupported. */
+/** Anything but Nothing or Unsupported: the server reached the command. */
 export const acted = (o: Outcome): boolean => RANK[o] <= RANK.Fail;
 
 export type targetedVerdict =
@@ -45,10 +43,10 @@ export function targetedVerdict(acks: CommandAck[]): targetedVerdict {
 	return { kind: "silent" };
 }
 
-// commandId → jobId → ack. Only ids the bot issued are ever inserted, so this cannot be grown remotely.
+// commandId → jobId → ack; only ids the bot issued are inserted, so it cannot be grown remotely
 const pending = new Map<string, Map<string, CommandAck>>();
 
-// before publishing, so its acknowledgements are recorded
+/** Call before publishing, so its acknowledgements are recorded. */
 export function openCommand(id: string) {
 	pending.set(id, new Map());
 }
@@ -68,7 +66,7 @@ export type AckListener = (acks: CommandAck[]) => Promise<void>;
 
 const listeners = new Map<string, () => void>();
 
-// onUpdate is never re-entered; answers arriving mid-render collapse into one further pass
+/** `onUpdate` is never re-entered; answers arriving mid-render collapse into one further pass. */
 export async function collectAcks(id: string, windowMs: number, onUpdate?: AckListener): Promise<void> {
 	if (onUpdate) {
 		let rendering = false;
@@ -101,8 +99,7 @@ export async function collectAcks(id: string, windowMs: number, onUpdate?: AckLi
 	}
 }
 
-// rosters disagree (new server, dying one, dropped announce); union, as over-counting costs one reissue (ignored
-// by id) while under-counting means a live server never receives the command
+/** Union of every roster: over-counting costs one reissue (ignored by id), under-counting skips a live server. */
 export function knownServers(acks: CommandAck[]): Set<string> {
 	const all = new Set<string>();
 	for (const ack of acks) {
@@ -112,10 +109,7 @@ export function knownServers(acks: CommandAck[]): Set<string> {
 	return all;
 }
 
-/**
- * Keyed by jobId, so one answer via both `POST /ack/:id` and Kafka counts once.
- * False for an unknown id (concluded command, or a probe); must not allocate.
- */
+/** Keyed by jobId, so one answer via both HTTP and Kafka counts once; false for an unknown id, without allocating. */
 export function recordAck(id: string, ack: CommandAck): boolean {
 	const acks = pending.get(id);
 	if (!acks) return false;
@@ -126,7 +120,6 @@ export function recordAck(id: string, ack: CommandAck): boolean {
 	return true;
 }
 
-// the client already checked these against the topic schema (AckBody's shape); jobId comes from the envelope
 export function startKafkaAcks() {
 	kafkaSubscribe(["game.command_execution"], (envelope) => {
 		const answer = ackFromKafka(envelope);
@@ -134,11 +127,12 @@ export function startKafkaAcks() {
 	});
 }
 
+/** The Kafka client already checked the topic schema (AckBody's shape); jobId comes from the envelope. */
 export function ackFromKafka(envelope: KafkaEnvelope): { commandId: string; ack: CommandAck } | undefined {
 	const jobId = envelope.server?.jobId;
 	if (!jobId) return undefined;
 
-	// knownServers iterates the roster later, away from here, so a malformed ack has to stop at the door
+	// knownServers iterates the roster later, so a malformed one is rejected here
 	const data = envelope.data as (Omit<CommandAck, "jobId"> & { commandId: string }) | null;
 	if (typeof data?.commandId !== "string" || !Array.isArray(data.roster)) return undefined;
 	const { commandId, ...ack } = data;

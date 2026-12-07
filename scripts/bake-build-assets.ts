@@ -1,12 +1,5 @@
-// Bakes assets/builds, what /builds renders from, out of an export of the game:
-//   bun run scripts/bake-build-assets.ts <export dir> <game repo>
-// The export dir holds what the game's tooling writes (see GAME_INTEGRATION.md, "Build pictures"):
-//   models.json   every block model's parts, exported from a running Studio (BlocksModels exist only at runtime)
-//   unions.json   every union in game/Assets by "name|size", flattened from its source parts by Lune
-//   plot.json     the map parts under one plot, relative to its BuildingArea
-//   meshes/<id>.mesh, textures/<id>.png   the assets they name, downloaded through Open Cloud
-// Meshes are decoded here so the bot needs no Draco decoder, and textures are shrunk: at about a pixel per stud a
-// render never samples more than 256 of a texture's pixels across.
+// export dir format: GAME_INTEGRATION.md, "Build pictures". Meshes are decoded here so the bot needs no Draco decoder;
+// textures shrink to 256 px, as a render at about a pixel per stud never samples more
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 // @ts-expect-error draco3d ships no types
@@ -152,8 +145,6 @@ function decodeDraco(bytes: Buffer): Mesh {
 	return { pos, idx };
 }
 
-// ---------- meshes ----------
-
 const chunks: Buffer[] = [];
 const index: Record<string, number> = {};
 let offset = 0;
@@ -180,8 +171,6 @@ writeFileSync(`${out}/meshes.bin`, Buffer.concat(chunks));
 writeFileSync(`${out}/meshes.json`, JSON.stringify(index));
 console.log(`meshes: ${Object.keys(index).length}, ${(offset / 1e6).toFixed(1)} MB`);
 
-// ---------- textures ----------
-
 const SIDE = 256;
 let textures = 0;
 for (const file of readdirSync(`${exportDir}/textures`)) {
@@ -206,8 +195,6 @@ for (const file of readdirSync(`${exportDir}/textures`)) {
 }
 console.log(`textures: ${textures}`);
 
-// ---------- block models, unions, the plot ----------
-
 const models = JSON.parse(readFileSync(`${exportDir}/models.json`, "utf8"));
 writeFileSync(`${out}/models.json`, JSON.stringify(models.blocks ?? models));
 
@@ -219,8 +206,6 @@ for (const u of Object.values(unions)) {
 }
 writeFileSync(`${out}/unions.json`, JSON.stringify(unions));
 writeFileSync(`${out}/plot.json`, readFileSync(`${exportDir}/plot.json`));
-
-// ---------- materials ----------
 
 // the engine's Enum.Material values, which saves carry; read with Lune's Enum.Material:GetEnumItems()
 const ids: Record<number, string> = {

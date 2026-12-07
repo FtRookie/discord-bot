@@ -1,10 +1,9 @@
 import { Config, env } from "@/Config.ts";
 import { HttpError, UserError } from "@/util/Errors.ts";
 
-// Roblox Open Cloud v2 user-restrictions (game bans):
-// https://create.roblox.com/docs/cloud/reference/features/bans-and-blocks
+// Open Cloud v2 user-restrictions: https://create.roblox.com/docs/cloud/reference/features/bans-and-blocks
 
-export type GameJoinRestriction = {
+type GameJoinRestriction = {
 	active?: boolean;
 	startTime?: string;
 	duration?: string; // seconds with an "s" suffix, e.g. "86400s"; absent means permanent
@@ -14,14 +13,14 @@ export type GameJoinRestriction = {
 	inherited?: boolean;
 };
 
-export type UserRestriction = {
+type UserRestriction = {
 	path?: string;
 	updateTime?: string;
 	user?: string;
 	gameJoinRestriction?: GameJoinRestriction;
 };
 
-export type BanLogEntry = {
+type BanLogEntry = {
 	user?: string; // "users/123"
 	place?: string; // "places/456", set only when the change was made at place level
 	moderator?: { robloxUser?: string; gameServerScript?: unknown };
@@ -37,7 +36,7 @@ export type BanLogEntry = {
 const restrictionsUrl = `https://apis.roblox.com/cloud/v2/universes/${Config.roblox.universeId}/user-restrictions`;
 
 type CloudErrors = {
-	action: string; // "request", "publish", "restart" — appears in both failure messages
+	action: string;
 	scope: string; // which key scope is missing, shown on 401/403
 	throttled: string; // shown on 429
 };
@@ -82,7 +81,7 @@ export async function getRestriction(userId: number): Promise<UserRestriction | 
 	try {
 		return await cloudFetch<UserRestriction>(`${restrictionsUrl}/${userId}`);
 	} catch (err) {
-		if (err instanceof HttpError && err.status === 404) return undefined; // never restricted, not an error
+		if (err instanceof HttpError && err.status === 404) return undefined; // never restricted
 		throw err;
 	}
 }
@@ -106,7 +105,7 @@ const messagingUrl = `https://apis.roblox.com/cloud/v2/universes/${Config.roblox
 /** In-game MessagingService topic; best-effort, ~1s, may drop. `payload` is JSON-encoded into `message`. */
 export async function publishMessage(topic: string, payload: unknown): Promise<void> {
 	const message = JSON.stringify(payload);
-	// the cap is bytes, not characters: an em-dash is 3 bytes in UTF-8, so .length under-counts
+	// the cap is in UTF-8 bytes, which .length under-counts
 	if (new TextEncoder().encode(message).length > 1024) {
 		throw new UserError("That message is too long to publish (1 KiB Open Cloud limit).");
 	}
@@ -121,7 +120,7 @@ const publishErrors: CloudErrors = {
 
 const restartUrl = `https://apis.roblox.com/cloud/v2/universes/${Config.roblox.universeId}:restartServers`;
 
-// servers already on the latest published version are left alone
+/** Restarts only servers not on the latest published version. */
 export async function restartServers(): Promise<void> {
 	await cloudRequest(restartUrl, { method: "POST", body: "{}" }, restartErrors);
 }

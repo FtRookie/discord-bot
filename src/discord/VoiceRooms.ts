@@ -64,7 +64,7 @@ async function joinedHub(member: GuildMember, hub: VoiceBasedChannel): Promise<v
 		});
 		db.query(`INSERT INTO voice_rooms (channelId, ownerId) VALUES (?, ?)`).run(room.id, member.id);
 
-		// they may have left the hub while the room was being made: an empty room is removed rather than kept
+		// they may have left the hub while the room was being made
 		await member.voice.setChannel(room).catch(() => {});
 		if (isEmpty(room)) await remove(room);
 	} catch (err) {

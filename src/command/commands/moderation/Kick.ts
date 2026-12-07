@@ -29,8 +29,7 @@ export const Kick = new Command({
 
 		const user = await resolveUser(interaction.options.getString("user", true));
 
-		// broadcast-and-collect: only one server can hold the player, but every server answers, so "offline"
-		// takes all of them reporting no such player — silence alone would equally mean a dropped delivery
+		// broadcast: "offline" needs every server to report no such player, as silence may be a lost delivery
 		const command = createCommand("kick", { userId: user.id, ...(reason ? { reason } : {}) });
 		const verdict = targetedVerdict(await publishAndCollect(command));
 		const who = `__${user.name}__ (${user.id})`;

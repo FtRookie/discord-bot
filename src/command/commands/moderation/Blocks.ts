@@ -65,8 +65,7 @@ export const Blocks = new Command({
 		}
 
 		const blockId = interaction.options.getString("blockid", true).trim();
-		// no limit reads as "drop the key" rather than "set it to zero" — a zero would linger and still look
-		// like an explicit grant to anything checking for the id
+		// undefined drops the key; a zero would linger and still read as an explicit grant
 		const limit = sub === "remove" ? undefined : interaction.options.getInteger("limit", true);
 
 		await grantBlock(user.id, blockId, limit);

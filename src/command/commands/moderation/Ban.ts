@@ -51,15 +51,14 @@ export const Ban = new Command({
 		const displayReason = options.getString("display_reason");
 		const reason = options.getString("reason") ?? displayReason;
 
-		// only the player-facing reason is filtered; the private /banlog reason can be anything. Checked before the
-		// reply exists, so the error quoting the word goes out ephemeral, never into a public reply
+		// checked before the reply exists, so the error quoting the word goes out ephemeral
 		const hit = displayReason ? screen(displayReason) : undefined;
 		if (hit) throw blockedWord(hit, "the public reason");
 
 		await interaction.deferReply((options.getBoolean("visible") ?? true) ? {} : { flags: MessageFlags.Ephemeral });
 		const user = await resolveUser(options.getString("user", true));
 
-		// struck before the ban removes them, so the server sees it; waits out the ack window, and never blocks the ban
+		// struck before the ban removes them, so the server still sees them; a failure never blocks the ban
 		await publishAndCollect(createCommand("smite", { userId: user.id })).catch((err) =>
 			console.error(`[ban] smite before banning ${user.id} failed:`, err),
 		);
@@ -73,7 +72,7 @@ export const Ban = new Command({
 		});
 
 		const expires = expiryTimestamp(result.gameJoinRestriction ?? {});
-		// the private reason stays out of this public confirmation; /banlog shows it
+		// the reply may be public, so the private reason stays in /banlog
 		const lines = [
 			`**Banned** __${user.name}__ (${user.id}) ` +
 				(seconds !== undefined

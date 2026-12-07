@@ -9,5 +9,5 @@ export class HttpError extends Error {
 	}
 }
 
-// keeps echoed user input inside Discord's message limit
+/** Truncates echoed user input to keep it inside Discord's message limit. */
 export const shown = (input: string) => (input.length > 60 ? `${input.slice(0, 60)}…` : input);

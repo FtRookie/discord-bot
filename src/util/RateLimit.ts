@@ -1,10 +1,8 @@
-/** Hits inside the window, and how long until the oldest leaves it */
-export type Window = { count: number; retryAfterMs: number };
+type Window = { count: number; retryAfterMs: number };
 
 /** Per-key sliding window: counts hits, callers decide what to do about them */
 export class RateWindow {
-	// pruned lazily on a key's next hit; bounded by the number of users who have ever run the command
-	private readonly hits = new Map<string, number[]>();
+	private readonly hits = new Map<string, number[]>(); // pruned only on a key's next hit
 
 	constructor(private readonly windowMs: number) {}
 
@@ -14,7 +12,6 @@ export class RateWindow {
 
 	private state(recent: number[], now: number): Window {
 		const oldest = recent[0];
-		// nothing recorded means nothing to wait for; `?? now` here would report a whole window instead
 		return {
 			count: recent.length,
 			retryAfterMs: oldest === undefined ? 0 : Math.max(0, oldest + this.windowMs - now),
@@ -36,7 +33,6 @@ export class RateWindow {
 		return this.state(recent, now);
 	}
 
-	/** For callers that reset the window on a breach */
 	clear(key: string): void {
 		this.hits.delete(key);
 	}

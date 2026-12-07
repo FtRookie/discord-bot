@@ -42,10 +42,10 @@ describe("RateWindow", () => {
 			expect(window.peek("a").count).toBe(2);
 
 			setSystemTime(new Date("2026-01-01T00:00:59Z"));
-			expect(window.peek("a").count).toBe(2); // still inside
+			expect(window.peek("a").count).toBe(2);
 
 			setSystemTime(new Date("2026-01-01T00:01:01Z"));
-			expect(window.peek("a").count).toBe(0); // both aged out
+			expect(window.peek("a").count).toBe(0);
 		} finally {
 			setSystemTime();
 		}
@@ -62,14 +62,12 @@ describe("RateWindow", () => {
 			expect(window.peek("a").retryAfterMs).toBe(15_000);
 
 			setSystemTime(new Date("2026-01-01T00:02:00Z"));
-			expect(window.peek("a").retryAfterMs).toBe(0); // nothing left to wait for
+			expect(window.peek("a").retryAfterMs).toBe(0);
 		} finally {
 			setSystemTime();
 		}
 	});
 
-	// The four callers all allow exactly `max` per window; they just disagreed about whether to compare
-	// before or after recording. This pins the shared arithmetic to the behaviour they had.
 	test("the peek-then-hit pattern admits exactly max per window", () => {
 		const window = new RateWindow(60_000);
 		const max = 3;

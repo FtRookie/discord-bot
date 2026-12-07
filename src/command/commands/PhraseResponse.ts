@@ -7,7 +7,7 @@ import { Match, MatchPreset } from "@/util/StringMatch.ts";
 import { formatDuration, parseDurationSeconds } from "@/util/Time.ts";
 
 const KNOWN = Object.values(Match).reduce((all, bit) => all | bit, 0);
-// rules stored before Stem was dropped still carry its bit; masked off, they read as the wildcard they now match as
+// stored rules can carry a retired bit (Stem); masked off, they read as the mode they match as
 const modeName = (flags: number) =>
 	Object.entries(MatchPreset).find(([, preset]) => preset === (flags & KNOWN))?.[0] ?? `flags ${flags & KNOWN}`;
 
@@ -90,7 +90,6 @@ export const PhraseResponse = new Command({
 			const input = interaction.options.getString("terms", true);
 			const response = interaction.options.getString("response", true);
 
-			// word-scoped flags take individual words; everything else takes the phrase whole (a|b = alternatives)
 			const wordScoped = (flags & (Match.Wildcard | Match.Prefix)) !== 0;
 			const terms = wordScoped
 				? input.trim().split(/\s+/).filter(Boolean)
@@ -109,12 +108,11 @@ export const PhraseResponse = new Command({
 			const cooldownInput = interaction.options.getString("cooldown");
 			const cooldownMs = cooldownInput ? parseDurationSeconds(cooldownInput) * 1000 : undefined;
 
-			// `timeout: false` asks for no punishment, which is already the case without a rate — nothing to
-			// reconcile, so it is allowed to stand on its own as a statement of intent.
+			// `timeout: false` without a rate is allowed: it asks for what is already the case
 			if (rate === undefined && timeout !== false && (timeout !== undefined || timeoutResponse !== undefined)) {
 				throw new UserError("`timeout` and `timeout_response` need a `rate` to react to.");
 			}
-			// the quiet path returns before replying, so the message would be stored and never sent
+			// the quiet path returns before replying, so the message would never be sent
 			if (timeout === false && timeoutResponse !== undefined) {
 				throw new UserError("`timeout_response` is never sent when `timeout` is off — drop one of them.");
 			}

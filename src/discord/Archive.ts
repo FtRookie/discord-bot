@@ -1,6 +1,6 @@
 import type { Message } from "discord.js";
 
-/** What the log needs from a message, kept after Discord has forgotten it */
+/** What the log needs from a message, kept after Discord has forgotten it. */
 export type Snapshot = {
 	id: string;
 	channelId: string;
@@ -13,7 +13,7 @@ export type Snapshot = {
 
 export const WINDOW = 30; // messages kept per channel
 
-// channel ID → its newest messages, oldest first. In memory only: a restart starts every window empty.
+// channel ID → newest messages, oldest first; in memory only, so a restart empties them
 const windows = new Map<string, Snapshot[]>();
 
 export function snap(message: Message): Snapshot {
@@ -35,7 +35,7 @@ export function remember(snapshot: Snapshot): void {
 	windows.set(snapshot.channelId, window);
 }
 
-// so a later delete shows what the message last said
+/** Updates an archived message after an edit, so a later delete shows what it last said. */
 export function revise(snapshot: Snapshot): void {
 	const window = windows.get(snapshot.channelId);
 	const index = window?.findIndex((s) => s.id === snapshot.id) ?? -1;
@@ -57,8 +57,7 @@ export function window(channelId: string): readonly Snapshot[] {
 	return windows.get(channelId) ?? [];
 }
 
-// newestChecked: newest ID the fetch could cover; past it is unknown rather than missing, so left alone.
-// Snowflakes compared numerically: time-ordered, but not as strings of differing length.
+/** Archived messages not in `present`; any newer than `newestChecked` (the fetch's reach) are unknown, so left out. */
 export function missing(channelId: string, present: ReadonlySet<string>, newestChecked?: string): Snapshot[] {
 	const limit = newestChecked === undefined ? undefined : BigInt(newestChecked);
 	return window(channelId).filter((s) => !present.has(s.id) && (limit === undefined || BigInt(s.id) <= limit));

@@ -9,7 +9,7 @@ afterEach(() => {
 
 describe("warpFetch", () => {
 	test("sends the request to the proxy, never straight to the target", async () => {
-		// an http:// target reaches an HTTP proxy as an absolute-form request, so the stand-in sees the full URL
+		// an HTTP proxy receives an http:// target in absolute form, so req.url is the full target URL
 		const seen: string[] = [];
 		const proxy = Bun.serve({
 			port: 0,

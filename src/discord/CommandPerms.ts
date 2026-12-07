@@ -8,7 +8,7 @@ const TOKEN_URL = "https://discord.com/api/oauth2/token";
 
 async function accessToken(clientId: string): Promise<string | null> {
 	const refresh = getRefreshToken();
-	if (!refresh) return null; // never authorized, so the bot skips setting command permissions
+	if (!refresh) return null;
 
 	const res = await fetch(TOKEN_URL, {
 		method: "POST",
@@ -32,7 +32,7 @@ async function accessToken(clientId: string): Promise<string | null> {
 	return data.access_token;
 }
 
-// the overrides otherwise set by hand in Server Settings → Integrations; no-op until `bun run authorize`
+/** Sets the overrides from Server Settings → Integrations; a no-op until `bun run authorize`. */
 export async function syncCommandPermissions(
 	guild: Guild,
 	commands: Command[],
@@ -50,7 +50,7 @@ export async function syncCommandPermissions(
 		const commandId = idByName.get(command.data.name);
 		if (!commandId) continue;
 
-		// any one role of a multi-bit command sees it; can() still enforces the full set, so visibility only
+		// any one role of a multi-bit command sees it; can() still requires every bit
 		const permissions =
 			command.permissions === Perms.None
 				? []

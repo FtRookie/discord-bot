@@ -23,15 +23,13 @@ const client = new Client({
 		GatewayIntentBits.Guilds,
 		GatewayIntentBits.GuildMessages,
 		GatewayIntentBits.MessageContent,
-		GatewayIntentBits.GuildVoiceStates, // the voice hub rooms
+		GatewayIntentBits.GuildVoiceStates,
 	],
-	// so /log still hears about deletes and edits of messages sent before the bot last started
-	partials: [Partials.Message],
+	partials: [Partials.Message], // so /log sees deletes and edits of messages sent before the last start
 });
 
 client.once(Events.ClientReady, async (c) => {
 	console.log(`Logged in as ${c.user.tag}`);
-	// each on its own, so one that throws (a missing env var, a port in use) does not leave the rest unstarted
 	const start = (name: string, fn: () => void) => {
 		try {
 			fn();
@@ -53,7 +51,7 @@ client.once(Events.ClientReady, async (c) => {
 	start("voice rooms", () => startVoiceRooms(client));
 	start("phrase rules", seedBuiltinRules);
 
-	// old implementations registered per-guild; everything is global now
+	// clears leftover per-guild registrations; commands are registered globally
 	await Promise.all(c.guilds.cache.map((g) => (g.id === Config.discord.guildId ? g.commands.set([]) : leave(g))));
 	await c.application.commands.set(Commands.map((command) => command.data.toJSON()));
 
@@ -78,12 +76,12 @@ client.on(Events.GuildCreate, async (guild) => {
 client.on(Events.InteractionCreate, runCommand);
 client.on(Events.MessageCreate, respondToMessage);
 
-// otherwise one stray rejection takes the whole bot down
+// an unhandled rejection would otherwise exit the process
 process.on("unhandledRejection", (reason) => console.error("Unhandled promise rejection:", reason));
 // an "error" event with no listener is thrown by the emitter
 client.on(Events.Error, (err) => console.error("[discord] client error:", err));
 
-// clean gateway logout on systemctl restart/stop, rather than an abrupt disconnect
+// clean gateway logout on systemctl stop/restart
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
 	process.on(signal, () => {
 		client.destroy();

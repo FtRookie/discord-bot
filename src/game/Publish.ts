@@ -7,12 +7,12 @@ import { announceAndRestart, defaultRestartText, resumePendingRestart } from "@/
 
 let lastPlaceUpdate: number | undefined;
 
-export type PublishFlags = { announce: boolean; restart: boolean };
+type PublishFlags = { announce: boolean; restart: boolean };
 const defaultFlags: PublishFlags = { announce: true, restart: true };
 
-export type PublishEvent = { version: number; placeId: number; flags: PublishFlags; restartText: string };
+type PublishEvent = { version: number; placeId: number; flags: PublishFlags; restartText: string };
 
-// game.publish message from npm run publish
+/** A game.publish message, sent by the game's `npm run publish`. */
 export function publishFromKafka(envelope: KafkaEnvelope): PublishEvent | undefined {
 	const data = envelope.data as {
 		version?: unknown;
@@ -39,7 +39,7 @@ let kafkaPublishAt = 0;
 let pollPublishAt = 0;
 const seenPublishEvents: string[] = [];
 
-// reason to skip, or undefined to act
+/** Reason to skip, or undefined to act. */
 export function skipPublishEvent(now: number, eventAt: number, pollActedAt: number): string | undefined {
 	// a read-back after a reconnect can carry a publish long since handled
 	if (now - eventAt > Config.publish.matchMs) return "too old";
@@ -67,8 +67,7 @@ export function startWatchers(client: Client) {
 	every("publish", () => checkGamePublish(client));
 	every("changelog", () => syncChangelog(client));
 
-	// npm run publish reports each deploy with its flags, so it is acted on at once and as asked; the poll above
-	// stays for publishes that skip the script, such as File > Publish in Studio
+	// npm run publish reports each deploy with its flags; the poll covers publishes that skip it, such as Studio's
 	kafkaSubscribe(["game.publish"], (envelope) => {
 		const publish = publishFromKafka(envelope);
 		if (!publish || seenPublishEvents.includes(envelope.eventId)) return;
@@ -102,7 +101,7 @@ function onPublish(
 	source: string,
 	restartText = defaultRestartText,
 ) {
-	// no announcement also closes a window a previous publish left open, so nothing is posted on the back of this one
+	// false also closes a window a previous publish left open
 	armChangelog(flags.announce, publishedAt);
 	console.log(
 		`[publish] ${source} — announcements ${flags.announce ? "armed" : "skipped"}, ` +
@@ -113,7 +112,7 @@ function onPublish(
 		flags.restart ? "Outdated servers get a warning, then a restart." : "No restart: the publish asked for none.",
 		...(flags.announce ? [] : ["No changelog announcement: the publish asked for none."]),
 	]);
-	if (flags.restart) void announceAndRestart(restartText); // any publish rolls out to outdated servers, changelog entry or not
+	if (flags.restart) void announceAndRestart(restartText);
 	syncChangelog(client).catch((err) => console.error("[changelog] sync after publish failed:", err));
 }
 
@@ -139,7 +138,7 @@ async function checkGamePublish(client: Client) {
 	console.log(`[publish] place updated ${place.updateTime} — waiting for its game.publish event`);
 	setTimeout(() => {
 		if (!pollActs(detectedAt, kafkaPublishAt)) return;
-		// no event: a Studio publish, or the script's report failed or never reached the bot. Its flags are unknown
+		// no event (a Studio publish, or the report was lost), so its flags are unknown
 		pollPublishAt = Date.now();
 		onPublish(client, updatedAt, defaultFlags, "the Roblox poll, no game.publish event arrived");
 	}, Config.publish.graceMs);

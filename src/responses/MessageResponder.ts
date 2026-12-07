@@ -8,13 +8,11 @@ import { Reactions } from "@/responses/Reactions.ts";
 import { Replies } from "@/responses/Replies.ts";
 import { MatchPreset, matches } from "@/util/StringMatch.ts";
 
-// parse: [] so nothing in the text can ping a role or @everyone; repliedUser so the person still gets the
-// notification the bare message.reply() used to give them
-const REPLY_MENTIONS = { parse: [], repliedUser: true } as const;
+const REPLY_MENTIONS = { parse: [], repliedUser: true } as const; // no role or @everyone pings, still notify the author
 
 async function timeout(message: Message, reason: string): Promise<void> {
 	const member = message.member;
-	// logged, not swallowed: a punishment that silently does nothing looks like one never triggered
+	// logged: a silently failed timeout looks like one that never triggered
 	const failed = (why: string) =>
 		logEvent("Timeout failed", LogColor.Failed, [`${who(message.author)} in <#${message.channelId}>`, why], reason);
 	if (!member) {
@@ -46,7 +44,6 @@ async function timeout(message: Message, reason: string): Promise<void> {
 	);
 }
 
-// "Jarvis, enhance" in reply to a message with a custom emoji posts that emoji's full-size image. Owner or Inspect
 async function enhanceEmoji(message: Message): Promise<boolean> {
 	if (!message.reference?.messageId) return false;
 	if (!message.content.toLowerCase().replace(/\p{P}/gu, "").includes("jarvis enhance")) return false;
@@ -55,7 +52,7 @@ async function enhanceEmoji(message: Message): Promise<boolean> {
 	const referenced = await message.fetchReference().catch(() => null);
 	const emoji = referenced?.content.match(/<(a)?:\w+:(\d+)>/); // <:name:id>, or animated <a:name:id>
 	if (!emoji?.[2]) return false;
-	// Discord embeds a bare CDN link at image size, larger than the inline emoji; no re-encode, gif stays animated
+	// a bare CDN link embeds larger than the inline emoji, and a gif stays animated
 	const url = `https://cdn.discordapp.com/emojis/${emoji[2]}.${emoji[1] === "a" ? "gif" : "png"}`;
 	await message.reply({ content: url, allowedMentions: { parse: [] } }).catch(() => {});
 	return true;
@@ -66,19 +63,17 @@ export async function respondToMessage(message: Message): Promise<void> {
 
 	if (await enhanceEmoji(message)) return;
 
-	// reactions are not a response, so they stack with whatever replies below
-	// soft = case- and punctuation-insensitive substring, so ",.?-!" don't block a hit
+	// reactions stack with whatever reply follows
 	for (const { match, value: emoji } of Reactions.items) {
 		if (matches(message.content, match, MatchPreset.soft).hits > 0) await message.react(emoji).catch(() => {});
 	}
 
 	const respond = async (rule: PhraseRule) => {
-		// a matched-but-quiet rule still consumes the message: falling through would answer the same question
-		// with something else halfway through the cooldown
+		// still consumes the message, so a later rule can't answer it mid-cooldown
 		if (onCooldown(rule, message.author.id)) return;
 
 		if (shouldTimeout(rule, message.author.id)) {
-			if (rule.timeout === false) return; // rate limited, but this rule only goes quiet about it
+			if (rule.timeout === false) return; // rate limited, but this rule doesn't punish
 			await timeout(message, rule.timeoutReason ?? "Spamming a phrase-response");
 			if (rule.timeoutResponse) {
 				await message.reply({ content: rule.timeoutResponse, allowedMentions: REPLY_MENTIONS }).catch(() => {});
@@ -90,9 +85,7 @@ export async function respondToMessage(message: Message): Promise<void> {
 		startCooldown(rule, message.author.id);
 	};
 
-	// A direct ping outranks anything the text happens to match — it is addressed to the bot on purpose, and
-	// the ping is what the rate limit counts. has() counts @everyone/@here and role pings by default, so all
-	// three ignores are needed (the third being the reply auto-mention).
+	// a direct ping outranks text rules; has() also counts @everyone, role and reply pings unless ignored
 	if (
 		message.mentions.has(message.client.user, { ignoreRoles: true, ignoreEveryone: true, ignoreRepliedUser: true })
 	) {
@@ -100,10 +93,9 @@ export async function respondToMessage(message: Message): Promise<void> {
 		if (mention) return await respond(mention);
 	}
 
-	const rule = matchPhrase(message.content); // /phrase-response rules, plus the seeded game link
+	const rule = matchPhrase(message.content);
 	if (rule) return await respond(rule);
 
-	// one response per message, however many rules match
 	const hit = Replies.items.find((r) => matches(message.content, r.match, MatchPreset.soft).hits > 0);
 	if (hit) await message.reply({ content: hit.value, allowedMentions: REPLY_MENTIONS }).catch(() => {});
 }

@@ -53,7 +53,7 @@ export const Lookup = new Command({
 			if (!link) {
 				content = `<@${member.id}> has not linked a Roblox account.`;
 			} else {
-				// the link stands on its own; the name is only decoration, so a Roblox outage still shows the ID
+				// the name is optional, so a Roblox outage still shows the ID
 				const user = await resolveUser(String(link.robloxId)).catch(() => undefined);
 				content = `<@${member.id}> → ${user ? robloxLine(user) : `user ID \`${link.robloxId}\``}, ${since(link)}.`;
 			}

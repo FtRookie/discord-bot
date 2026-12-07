@@ -4,9 +4,7 @@ import { join } from "node:path";
 import type { Command } from "@/command/Command.ts";
 import { Commands } from "@/command/Commands.ts";
 
-// Discord's documented ceilings. The builder enforces the name and description ones itself and rejects a 26th
-// choice, but it accepts a 26th option and lets duplicate option names through, so those fail at registration
-// rather than here — which is a boot the bot does not survive.
+// Discord's limit; the builder lets a 26th option and duplicate names through, and registration then fails the boot
 const MAX_OPTIONS = 25;
 
 const commandsDir = join(import.meta.dirname, "commands");
@@ -17,8 +15,7 @@ const walk = (dir: string): string[] =>
 		return statSync(path).isDirectory() ? walk(path) : path.endsWith(".ts") ? [path] : [];
 	});
 
-// walked rather than read from index.ts: importing it logs the bot in, and a command file that throws on import
-// takes the process down whether registered or not
+// walked rather than read from index.ts, which logs the bot in on import
 const loaded = await Promise.all(
 	walk(commandsDir)
 		.filter((path) => !path.endsWith(".test.ts"))
@@ -34,7 +31,7 @@ const loaded = await Promise.all(
 
 type Option = { name: string; description: string; required?: boolean; options?: Option[] };
 
-// subcommands nest their options one level down; Discord applies the same ceilings to both
+// Discord applies the same limits to subcommand options
 const optionGroups = (options: Option[] = []): Option[][] => [
 	options,
 	...options.flatMap((option) => (option.options ? optionGroups(option.options) : [])),
@@ -47,8 +44,7 @@ describe("command registration", () => {
 
 	for (const { path, command } of loaded) {
 		describe(path, () => {
-			// The import above is the real assertion — a module that throws at load never reaches this point,
-			// which is exactly how an invalid option name took the bot down rather than failing a check.
+			// the import above is the real assertion: a module that throws at load never gets here
 			test("exports a Command", () => {
 				expect(command).toBeDefined();
 			});
@@ -66,7 +62,7 @@ describe("command registration", () => {
 					const names = group.map((option) => option.name);
 					expect(names).toEqual([...new Set(names)]);
 
-					// Discord rejects a required option declared after an optional one at registration time.
+					// Discord rejects a required option after an optional one at registration
 					const lastRequired = names.length - 1 - [...group].reverse().findIndex((o) => o.required);
 					const firstOptional = group.findIndex((o) => !o.required);
 					if (group.some((o) => o.required) && firstOptional !== -1) {
@@ -82,8 +78,7 @@ describe("command registration", () => {
 		expect(names).toEqual([...new Set(names)]);
 	});
 
-	// Nothing scans commands/ at runtime, so a file missing from the registry is simply never registered —
-	// silently, with no error anywhere.
+	// nothing scans commands/ at runtime, so a missing entry fails silently
 	test("every command file is registered in Commands.ts", () => {
 		const registered = new Set(Commands.map((command) => command.data.name));
 		const unregistered = loaded

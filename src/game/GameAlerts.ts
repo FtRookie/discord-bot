@@ -4,10 +4,7 @@ import { type KafkaEnvelope, kafkaSubscribe } from "@/game/Kafka.ts";
 import { lookupNames } from "@/game/RobloxUsers.ts";
 import { RateWindow } from "@/util/RateLimit.ts";
 
-// Game events read from Kafka and posted to the /log channel: a speaker playing distorted or
-// bass-boosted audio, and a server whose performance has fallen past the thresholds in Config.alerts.
-
-export type LoudAlert = {
+type LoudAlert = {
 	userId: number;
 	soundId: string;
 	assetId?: string;
@@ -39,7 +36,7 @@ export function loudFromKafka(envelope: KafkaEnvelope): LoudAlert | undefined {
 	};
 }
 
-export type ServerStats = {
+type ServerStats = {
 	jobId: string;
 	players?: number;
 	region?: string;
@@ -70,12 +67,11 @@ export function statsFromKafka(envelope: KafkaEnvelope): ServerStats | undefined
 	};
 }
 
-// a server with one player or none lags only for that player, so its performance is not worth an alert.
-// Older servers that send no player count are still judged
+/** A server with one player or none lags only for that player; one that sends no count is still judged. */
 export const judgedForPerformance = (stats: ServerStats) => stats.players === undefined || stats.players > 1;
 
 export function serverProblems(stats: ServerStats): string[] {
-	if ((stats.uptimeMinutes ?? 0) < Config.alerts.minUptimeMinutes) return []; // too young to judge
+	if ((stats.uptimeMinutes ?? 0) < Config.alerts.minUptimeMinutes) return [];
 	const problems: string[] = [];
 	// the game's own flag: a full window of physics averaging under 45 fps
 	if (stats.highLoad) problems.push(`High load: physics averaging **${(stats.physicsFpsMean ?? 0).toFixed(1)}** fps`);
@@ -86,7 +82,7 @@ export function serverProblems(stats: ServerStats): string[] {
 	return problems;
 }
 
-export type Transition = "start" | "escalate" | "remind" | "recover" | undefined;
+type Transition = "start" | "escalate" | "remind" | "recover" | undefined;
 
 type Tracked = { troubled: boolean; since: number; escalated: boolean; postedAt: number; seenAt: number };
 
@@ -130,7 +126,7 @@ export class PerformanceTracker {
 	}
 }
 
-export type DatabaseTransition = "down" | "up" | undefined;
+type DatabaseTransition = "down" | "up" | undefined;
 
 /** Database state across servers' views: one server's brief failure is not an outage; posts once, not per server */
 export class DatabaseTracker {
@@ -159,7 +155,7 @@ export class DatabaseTracker {
 	}
 }
 
-export type AnticheatAlert = { userId: number; kind: string; details?: string; count?: number; jobId?: string };
+type AnticheatAlert = { userId: number; kind: string; details?: string; count?: number; jobId?: string };
 
 export function urgentAnticheatFromKafka(envelope: KafkaEnvelope): AnticheatAlert | undefined {
 	const data = envelope.data as { userId?: unknown; kind?: unknown; details?: unknown; count?: unknown } | null;
@@ -320,7 +316,7 @@ export function startGameAlerts(): void {
 				void postDatabase(transition, database.tally(), transition === "down" ? ping("database") : undefined);
 		}
 
-		if (!judgedForPerformance(stats)) return; // the database check above still ran
+		if (!judgedForPerformance(stats)) return;
 		const problems = serverProblems(stats);
 		const transition = performance.update(stats.jobId, problems.length > 0, now);
 		if (transition) {

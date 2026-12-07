@@ -1,13 +1,9 @@
-// Screens player-facing command text (/announce, /kick reason, /ban public reason) before it is broadcast to
-// the game. Catches operator mistakes and common meme/leetspeak parodies; NOT a defense against determined
-// evasion. Word-boundary based throughout to avoid the "Scunthorpe problem" — clean words like assassin,
-// class, spicy, arsenal, cocktail and Nigeria must never trip it.
+// catches operator mistakes and common parodies, not determined evasion; word-boundary based so clean words pass
 
 import { UserError } from "@/util/Errors.ts";
 import { Match, matches } from "@/util/StringMatch.ts";
 
-// Matched at a LEADING word boundary, so suffixed forms ("shitty", "bitches") and stretched letters
-// ("shiiit") are caught. Only words no common clean word begins with belong here.
+// matched as a word prefix, so only words no common clean word begins with belong here
 const PREFIX_WORDS = [
 	"fuck",
 	"shit",
@@ -31,7 +27,6 @@ const PREFIX_WORDS = [
 	"motherfuck",
 	"goddamn",
 	"dickhead",
-	// slurs, listed precisely so broadcast text can never carry them
 	"nigger",
 	"nigga",
 	"faggot",
@@ -40,7 +35,7 @@ const PREFIX_WORDS = [
 	"wetback",
 	"tranny",
 	"coon",
-	// common meme / phonetic parodies the normalizer can't reach on its own
+	// parodies the leet and stretch folds can't reach
 	"shid",
 	"phuck",
 	"phuk",
@@ -54,9 +49,8 @@ const PREFIX_WORDS = [
 	"azz",
 ];
 
-// Too short or too embedded in clean words to prefix-match, so these require a STANDALONE word
-// ("ass" in assassin/class, "cum" in document/cucumber, "spic" in spicy, "cock" in cocktail, "retard" in retardant,
-// "fuk" in Fukushima, "niga" in Niigata), so their suffixed forms are listed one by one.
+// standalone words only, as each sits inside clean words (assassin, document, spicy, cocktail, Fukushima),
+// so suffixed forms are listed one by one
 const WHOLE_WORDS = [
 	"ass",
 	"cum",
@@ -80,7 +74,6 @@ const WHOLE_WORDS = [
 	"nigas",
 ];
 
-// Leet + Stretch fold evasion; Prefix catches suffixed forms, Wildcard requires a standalone word.
 const PREFIX_FLAGS = Match.Normalized | Match.Leet | Match.Stretch | Match.Prefix;
 const WHOLE_FLAGS = Match.Normalized | Match.Leet | Match.Stretch | Match.Wildcard;
 
@@ -96,7 +89,7 @@ function firstHit(text: string, words: string[], flags: number): { start: number
 	return best;
 }
 
-/** Flagged span of the ORIGINAL text plus a »marked« snippet to eyeball false flags; undefined when clean. */
+/** The flagged word plus a »marked« snippet for spotting false flags; undefined when clean. */
 export function screen(text: string): { word: string; snippet: string } | undefined {
 	const hit = firstHit(text, PREFIX_WORDS, PREFIX_FLAGS) ?? firstHit(text, WHOLE_WORDS, WHOLE_FLAGS);
 	if (!hit) return undefined;
@@ -111,7 +104,7 @@ export function screen(text: string): { word: string; snippet: string } | undefi
 	return { word: text.slice(start, end), snippet };
 }
 
-export type ScreenHit = NonNullable<ReturnType<typeof screen>>;
+type ScreenHit = NonNullable<ReturnType<typeof screen>>;
 
 /** `where` names the field to edit, for commands with several text options. */
 export function blockedWord(hit: ScreenHit, where: string): UserError {

@@ -1,15 +1,16 @@
-import type { AttachmentBuilder, ChatInputCommandInteraction } from "discord.js";
+import type { AttachmentBuilder, ChatInputCommandInteraction, EmbedBuilder } from "discord.js";
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ComponentType } from "discord.js";
 
 // inside the 15-minute interaction-token window, so a late click fails cleanly rather than erroring
 const PAGE_TIMEOUT_MS = 10 * 60 * 1000;
 
-export type PageBody = { content: string; files?: AttachmentBuilder[] };
-/**
- * Page made on demand: `make` runs once shown or next, `loading` shows until it settles. `signal` aborts once
- * paged away; `make` should then reject, and reruns if the page comes back.
- */
-export type LazyPage = { make: (signal: AbortSignal) => Promise<PageBody>; loading: string };
+export type PageBody = { content: string; embeds?: EmbedBuilder[]; files?: AttachmentBuilder[] };
+// `make` should reject once `signal` aborts on paging away; it reruns if the page comes back
+type LazyPage = {
+	make: (signal: AbortSignal) => Promise<PageBody>;
+	loading: string;
+	embeds?: EmbedBuilder[];
+};
 export type Page = string | PageBody | LazyPage;
 
 type Making = { readonly body: Promise<PageBody>; readonly abort: AbortController };
@@ -35,7 +36,7 @@ const bodyLater = (page: Page): Promise<PageBody> => {
 				making.delete(page);
 				throw err;
 			}
-			const failed = { content: `${page.loading}\nFailed: ${err}` };
+			const failed = { content: `${page.loading}\nFailed: ${err}`, embeds: page.embeds };
 			settled.set(page, failed);
 			return failed;
 		},
@@ -47,8 +48,14 @@ const cancel = (page: Page | undefined) => {
 	if (!page || typeof page === "string" || !("make" in page) || settled.has(page)) return;
 	making.get(page)?.abort.abort();
 };
-// attachments: [] drops the previous page's files; a page without any must not keep showing them
-const payload = (body: PageBody) => ({ content: body.content, files: body.files ?? [], attachments: [] });
+// empty attachments and embeds clear the previous page's
+const payload = (body: PageBody) => ({
+	content: body.content,
+	embeds: body.embeds ?? [],
+	files: body.files ?? [],
+	attachments: [],
+});
+const loadingBody = (page: LazyPage): PageBody => ({ content: page.loading, embeds: page.embeds });
 
 /** Renders `pages` under ◀ ▶ controls on an already-deferred reply; a single page is sent plain. */
 export async function paginate(interaction: ChatInputCommandInteraction, pages: Page[]): Promise<void> {
@@ -56,7 +63,7 @@ export async function paginate(interaction: ChatInputCommandInteraction, pages: 
 	if (pages.length <= 1) {
 		const now = bodyNow(first);
 		if (!now && typeof first === "object" && "make" in first)
-			await interaction.editReply({ content: first.loading, allowedMentions: { parse: [] } });
+			await interaction.editReply({ ...payload(loadingBody(first)), allowedMentions: { parse: [] } });
 		await interaction.editReply({ ...payload(await bodyLater(first)), allowedMentions: { parse: [] } });
 		return;
 	}
@@ -83,7 +90,7 @@ export async function paginate(interaction: ChatInputCommandInteraction, pages: 
 
 	const shown = (index: number): PageBody => {
 		const p = pages[index] ?? first;
-		return bodyNow(p) ?? { content: (p as { loading: string }).loading };
+		return bodyNow(p) ?? loadingBody(p as LazyPage);
 	};
 
 	const message = await interaction.editReply({
@@ -91,9 +98,7 @@ export async function paginate(interaction: ChatInputCommandInteraction, pages: 
 		components: [controls(page, true)],
 		allowedMentions: { parse: [] },
 	});
-	// a page still pending when shown replaces its loading line once done, unless the user has moved on by then;
-	// the next page is started too, so paging forward rarely waits, and every other page still being made is
-	// cancelled, so skipping through pages does not leave their work running
+	// prefetches the next page and cancels every other one still being made
 	const fillIn = (index: number) => {
 		for (const [i, other] of pages.entries()) if (i !== index && i !== index + 1) cancel(other);
 

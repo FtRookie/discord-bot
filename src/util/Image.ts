@@ -1,5 +1,3 @@
-// Dependency-light pixel-grid helpers shared by /render and /pixerialize.
-
 import { deflateSync, inflateSync } from "node:zlib";
 
 export namespace Image {
@@ -17,10 +15,7 @@ export namespace Image {
 		return { data, size };
 	}
 
-	/**
-	 * Box-average to a side×side RRGGBB grid; round-trips upscale() exactly. Alpha-weighted so transparency
-	 * doesn't bleed toward black; a fully transparent cell is black.
-	 */
+	/** Alpha-weighted box average to a side×side RRGGBB grid; round-trips upscale() exactly. */
 	export function downsample(rgba: Uint8Array, width: number, height: number, side: number): Uint8Array {
 		const out = new Uint8Array(side * side * 3);
 		for (let gy = 0; gy < side; gy++) {
@@ -54,8 +49,6 @@ export namespace Image {
 		return out;
 	}
 
-	// minimal PNG encoder (8-bit RGBA), node:zlib only
-
 	const crcTable = Array.from({ length: 256 }, (_, n) => {
 		let c = n;
 		for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
@@ -82,9 +75,9 @@ export namespace Image {
 		ihdr.writeUInt32BE(width, 0);
 		ihdr.writeUInt32BE(height, 4);
 		ihdr[8] = 8; // bit depth
-		ihdr[9] = 6; // color type: RGBA (10-12 stay 0: default compression/filter/interlace)
+		ihdr[9] = 6; // color type RGBA; bytes 10-12 stay 0 (default compression, filter, interlace)
 
-		// every scanline is prefixed with a filter-type byte (0 = none), hence the stride + 1
+		// each scanline starts with a filter-type byte (0 = none)
 		const stride = width * 4;
 		const raw = Buffer.alloc((stride + 1) * height);
 		for (let y = 0; y < height; y++) {

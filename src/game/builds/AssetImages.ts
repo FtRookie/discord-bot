@@ -1,6 +1,5 @@
-// The pictures players put on texture blocks, fetched for /builds through Roblox's public thumbnails API: a
-// thumbnail of an Image asset is the image itself, fit into the size asked for. About a pixel per stud is all a
-// render samples, so 150×150 is plenty.
+// a thumbnail of an Image asset is the image itself, fit to the size asked for; a render samples about a pixel per
+// stud, so 150×150 is plenty
 
 import type { SaveBlock, Texture, UploadedPlot } from "@/game/builds/BuildRender.ts";
 import { Image } from "@/util/Image.ts";
@@ -64,7 +63,7 @@ export async function assetImages(plots: UploadedPlot[], signal: AbortSignal): P
 			await Promise.all(
 				data.map(async ({ targetId, state, imageUrl }) => {
 					const id = String(targetId);
-					// Pending is still being made, so is asked again next time; Blocked, Error and the like never will be
+					// Pending is asked again next time; Blocked, Error and the like never resolve
 					if (state === "Pending") return;
 					if (state !== "Completed" || !imageUrl) return remember(id, null);
 					const tex = await download(imageUrl, timed).catch((err: unknown) => {
@@ -76,7 +75,7 @@ export async function assetImages(plots: UploadedPlot[], signal: AbortSignal): P
 			);
 		} catch (err) {
 			if (signal.aborted) throw err;
-			console.warn("[builds] texture block images unavailable:", err); // the picture is drawn without them
+			console.warn("[builds] texture block images unavailable:", err);
 		}
 	}
 

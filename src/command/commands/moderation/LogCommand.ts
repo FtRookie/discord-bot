@@ -13,7 +13,6 @@ export const LogCommand = new Command({
 	async execute(interaction) {
 		const channel = interaction.options.getChannel("channel", true);
 		let content: string;
-		// a toggle, so one command both starts and stops it
 		if (logChannel() === channel.id) {
 			setLogChannel(undefined);
 			content = `Stopped logging to <#${channel.id}>.`;

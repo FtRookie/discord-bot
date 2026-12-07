@@ -20,8 +20,7 @@ export async function resolveUser(input: string): Promise<RobloxUser> {
 		try {
 			return await usersFetch<RobloxUser>(`https://users.roblox.com/v1/users/${query}`);
 		} catch (err) {
-			// only a definite 404 means no such account; a 429/5xx/timeout must surface as a failure rather
-			// than convince the moderator the ID is wrong
+			// only a 404 means no such account; a 429, 5xx or timeout must not tell the moderator the ID is wrong
 			if (err instanceof HttpError && err.status === 404) {
 				throw new UserError(`No Roblox user with ID ${shown(query)}.`);
 			}

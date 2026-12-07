@@ -2,8 +2,8 @@ import { type Client, Events, type Message } from "discord.js";
 import { Config } from "@/Config.ts";
 
 function isBuildSuccess(message: Message): boolean {
-	if (message.author.id !== Config.discord.githubWebhookId) return false; // only the GitHub webhook's posts
-	// status is in the embed title ("[overengineered] build success on main"); failures and pushes never match
+	if (message.author.id !== Config.discord.githubWebhookId) return false;
+	// the embed title reads like "[overengineered] build success on main"
 	return message.embeds.some((embed) => {
 		const title = (embed.title ?? "").toLowerCase();
 		return title.includes("success") && !title.includes("fail");

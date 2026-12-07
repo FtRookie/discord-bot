@@ -11,8 +11,6 @@ const equals = (a: string, b: string) => {
 	return left.length === right.length && timingSafeEqual(left, right);
 };
 
-// Acknowledgements are uniform across every command, so unlike the envelope this has one fixed shape. It is
-// also the only side needing runtime validation: it's where bytes from outside cross into the bot.
 const AckBody = t.Object({
 	jobId: t.String({ minLength: 1, maxLength: 64 }),
 	outcome: t.Union([
@@ -24,12 +22,11 @@ const AckBody = t.Object({
 	]),
 	response: t.Optional(t.String({ maxLength: 2000 })),
 	kind: t.Optional(t.Union([t.Literal("public"), t.Literal("private"), t.Literal("reserved")])),
-	// uncapped: a maxItems ceiling would reject every acknowledgement the day the roster crossed it.
-	// maxRequestBodySize bounds runaway payloads instead, capping the resource without capping server count.
+	// uncapped: maxItems would reject every ack once the roster outgrew it; maxRequestBodySize bounds the size
 	roster: t.Array(t.String({ minLength: 1, maxLength: 64 })),
 });
 
-// ack-only: a leaked secret forges an acknowledgement, never triggers an action
+/** Data-only endpoints: a leaked secret can forge an acknowledgement, never trigger an action. */
 export function startGameChannel() {
 	const expected = `Bearer ${env("GAME_SHARED_SECRET")}`;
 
@@ -48,8 +45,7 @@ export function startGameChannel() {
 					: new Response("Unknown command", { status: 409 }),
 			{ params: t.Object({ id: t.String({ minLength: 1, maxLength: 64 }) }), body: AckBody },
 		)
-		// a server's blocks for /builds, in one or more posts: data only, accepted just for an open `builds` command, so a leaked
-		// secret can add a picture to a reply already in flight and nothing more
+		// accepted only for an open `builds` command, so a leaked secret can at most add a picture to a reply
 		.post(
 			`${Config.ack.path}/:id/builds`,
 			async ({ params, query, headers, request }) => {
@@ -75,8 +71,7 @@ export function startGameChannel() {
 				}),
 			},
 		)
-		// catch-up for whatever MessagingService dropped: servers poll with the newest issuedAt they hold, so
-		// a dropped push costs latency rather than a missed command
+		// catch-up for what MessagingService dropped: servers poll with the newest issuedAt they hold
 		.get("/commands", ({ query }) => commandsSince(Number(query.since ?? 0)), {
 			query: t.Object({ since: t.Optional(t.String()) }),
 		})

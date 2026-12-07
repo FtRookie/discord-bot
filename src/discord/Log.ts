@@ -35,7 +35,7 @@ export const LogColor = {
 	Info: 0x99aab5, // gray: read-only commands
 	Alert: 0x992d22, // dark red: the game in trouble (database down, anticheat, a struggling server)
 	Warning: 0xf0b232, // amber: worth a look, not urgent (loud audio)
-	Failed: 0xeb459e, // pink: anything that didn't go through — kept apart from red so it can't pass for a ban
+	Failed: 0xeb459e, // pink: anything that didn't go through; not red, so it can't pass for a ban
 } as const;
 
 /** Discord timestamp, rendered in each reader's timezone. */
@@ -61,10 +61,7 @@ export function buttons(authorId: string | undefined, jump?: string, jumpLabel =
 	return [row];
 }
 
-/**
- * Post to the /log channel. Never throws; failures go to the console.
- * `ping`: user id to notify, outside the embed since mentions inside one never notify.
- */
+/** Posts to the /log channel and never throws; `ping` goes outside the embed, where mentions never notify. */
 export async function log(
 	embed: EmbedBuilder,
 	components: ActionRowBuilder<ButtonBuilder>[] = [],
@@ -90,19 +87,18 @@ export function startLog(c: Client): void {
 	client.on(Events.InteractionCreate, async (interaction) => {
 		if (!interaction.isButton() || !interaction.customId.startsWith(USER_ID_BUTTON)) return;
 		const id = interaction.customId.slice(USER_ID_BUTTON.length);
-		// fetched rather than cached-only: the user may have left or been banned since the entry was posted
+		// not cache-only: the user may have left or been banned since the entry was posted
 		const user = await client.users.fetch(id).catch(() => null);
 		const name = user
 			? `**@${user.username}**${user.globalName && user.globalName !== user.username ? ` (${user.globalName})` : ""}`
 			: "*unknown user*";
-		// the ID on a line of its own, so it's easy to select
 		await interaction
 			.reply({ content: `${name}\n${id}`, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } })
 			.catch(() => {});
 	});
 }
 
-/** One-off event with no message behind it. `detail` follows as its own paragraph; `ping` as in Log. */
+/** Logs an event with no message behind it; `detail` becomes its own paragraph, `ping` is as in log(). */
 export async function logEvent(
 	title: string,
 	color: number,

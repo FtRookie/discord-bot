@@ -56,7 +56,7 @@ export const Pixerialize = new Command({
 
 		const bytes = await download(source);
 
-		// checked from the header *before* decoding, so an over-large image never gets to allocate
+		// checked from the header before decoding, so an over-large image never allocates
 		const declared = imageDimensions(bytes);
 		if (declared.width * declared.height > Config.pixel.maxSourcePixels)
 			throw new UserError("That image has too many pixels to process.");
@@ -143,7 +143,7 @@ async function download(rawUrl: string): Promise<Buffer> {
 
 	let res: Response;
 	try {
-		// through WARP so the link's owner never sees the host's address; redirects are followed through it too
+		// via WARP, redirects included, so the link's owner never sees the host's address
 		res = await warpFetch(url, { signal: AbortSignal.timeout(10_000) });
 	} catch (err) {
 		if (err instanceof WarpUnavailable) throw err; // logged, generic reply; not blamed on the user's link

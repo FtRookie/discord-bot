@@ -4,7 +4,7 @@ const UNIT_SECONDS: Record<string, number> = { s: 1, m: 60, h: 3600, d: 86400, w
 
 const MAX_DURATION_SECONDS = 315_576_000_000; // API bound, 10,000 years
 
-// `orElse` ends the error's list of accepted forms, for a caller that also takes something else
+/** `orElse` ends the error's list of accepted forms, for a caller that also takes something else. */
 export function parseDurationSeconds(input: string, orElse = ""): number {
 	const compact = input.trim().toLowerCase().replace(/\s+/g, "");
 	if (!/^(\d+[smhdw])+$/.test(compact)) {

@@ -3,19 +3,18 @@ import { db, getState, replaceAll, setState } from "@/util/Database.ts";
 import { RateWindow } from "@/util/RateLimit.ts";
 import { countMatches, MatchPreset } from "@/util/StringMatch.ts";
 
-/** How a rule is triggered. A mention is not text, so no Match flags can express it. */
-export type PhraseTrigger = "phrase" | "mention";
+type PhraseTrigger = "phrase" | "mention";
 
 /** `phrase` fires when ≥ `count` of `terms` match under `flags` (see Match); `mention` on a direct ping. */
 export type PhraseRule = {
-	kind?: PhraseTrigger; // absent means "phrase", so every rule written before mentions existed still works
+	kind?: PhraseTrigger; // absent means "phrase"
 	flags: number;
 	terms: string[];
 	count: number;
 	response: string;
-	rate?: number; // per minute; past it, timed out for Config.phrase.timeoutMs instead of the reply
-	cooldownMs?: number; // only paces: rule goes quiet for that user, no punishment
-	timeout?: boolean; // absent means true, so a rule written before this existed still punishes
+	rate?: number; // per minute; past it, a timeout replaces the reply
+	cooldownMs?: number; // paces only: the rule goes quiet for that user, no punishment
+	timeout?: boolean; // absent means true
 	timeoutResponse?: string; // absent: timeout is silent
 	timeoutReason?: string; // shown in Discord's audit log
 };
@@ -46,13 +45,12 @@ const COLUMNS = [
 	"timeout_reason",
 ];
 
-// Derived from COLUMNS rather than written out, so a column added to the write list cannot be missing from
-// the read. Forgetting one is silent: the field arrives undefined and every guard below reads it as "set".
+// derived from COLUMNS so the read cannot miss a column the write has
 const SELECT = COLUMNS.map((column) => (column === "count" ? `"${column}"` : column)).join(", ");
 
 const isSet = (value: unknown) => value !== null && value !== undefined;
 
-// spread rather than assigned throughout: the consumers test `=== undefined`, which a null would slip past
+// spread so an unset column is absent, not null: consumers test `=== undefined`
 export const rowToRule = (row: Row): PhraseRule => ({
 	kind: row.kind,
 	flags: row.flags,
@@ -93,7 +91,7 @@ export function addPhraseResponse(rule: PhraseRule) {
 	save();
 }
 
-// index is 1-based, as shown by /phrase-response list
+/** `index` is 1-based, as /phrase-response list shows it. */
 export function removePhraseResponse(index: number): PhraseRule | undefined {
 	if (index < 1 || index > PhraseResponses.length) return undefined;
 	const [removed] = PhraseResponses.splice(index - 1, 1);
@@ -107,15 +105,13 @@ export function matchPhrase(message: string): PhraseRule | undefined {
 	);
 }
 
-// deletable like any other rule, so may be gone
 export function mentionRule(): PhraseRule | undefined {
 	return PhraseResponses.find((rule) => rule.kind === "mention");
 }
 
-// One window per rule, keyed by the rule object so a removed rule's bookkeeping is collected along with it.
-const timeoutHits = new WeakMap<PhraseRule, RateWindow>();
+const timeoutHits = new WeakMap<PhraseRule, RateWindow>(); // a removed rule's windows are collected with it
 
-// records the trip, then reports whether it's past the per-minute rate
+/** Records the trip, then reports whether it's past the per-minute rate. */
 export function shouldTimeout(rule: PhraseRule, userId: string): boolean {
 	if (rule.rate === undefined) return false;
 	const window = timeoutHits.get(rule) ?? new RateWindow(60_000);
@@ -123,7 +119,6 @@ export function shouldTimeout(rule: PhraseRule, userId: string): boolean {
 	return window.hit(userId).count > rule.rate;
 }
 
-// Also per rule, and separate from the timeout windows: a rule can pace itself without punishing anyone.
 const cooldowns = new WeakMap<PhraseRule, RateWindow>();
 
 function cooldownWindow(rule: PhraseRule): RateWindow | undefined {
@@ -135,17 +130,17 @@ function cooldownWindow(rule: PhraseRule): RateWindow | undefined {
 	return created;
 }
 
-// query only, starts nothing
+/** Query only; starts no cooldown. */
 export const onCooldown = (rule: PhraseRule, userId: string): boolean =>
 	(cooldownWindow(rule)?.peek(userId).count ?? 0) > 0;
 
-// only after an actual reply: clock runs from the last answer, so asking mid-cooldown doesn't delay the next
+/** Call only after a reply, so asking mid-cooldown doesn't delay the next answer. */
 export const startCooldown = (rule: PhraseRule, userId: string): void => void cooldownWindow(rule)?.hit(userId);
 
 const GAME_LINK = "Game [here](https://www.roblox.com/games/86822363308738/Underengineered)";
 const SEEDED = "seeded-builtin-rules";
 
-// inserted once, then owned by the table; appended, so a rule added later can shadow them
+/** Inserts the built-in rules once; appended, so a rule added later can shadow them. */
 export function seedBuiltinRules(): void {
 	if (getState(SEEDED) !== undefined) return; // a deleted one stays deleted across restarts
 
