@@ -1,6 +1,7 @@
-import type { Client, EmbedBuilder } from "discord.js";
+import type { Client, EmbedBuilder, ForumChannel, TextChannel } from "discord.js";
 import { clip } from "@/discord/Log.ts";
 import { chatLine, type FeedLookups, feedEmbed, imageIdOf, userIdsOf } from "@/game/FeedFormats.ts";
+import { closePost, forumFrom, forumsWithPost, isForum, sendToPost } from "@/game/FeedForums.ts";
 import { checkPayload } from "@/game/FeedSchemas.ts";
 import { type KafkaEnvelope, kafkaSubscribe } from "@/game/Kafka.ts";
 import { lookupNames } from "@/game/RobloxUsers.ts";
@@ -53,12 +54,17 @@ const NAME_TTL_MS = 60 * 60_000;
 const THUMBNAILS = "https://thumbnails.roblox.com/v1/assets";
 const MAX_THUMBNAILS = 500;
 
+const LIFECYCLE = "game.server_lifecycle";
+
+// jobId is set only for a forum feed, "" for messages no server sent; closing once that server has shut down
+type Queue = { channelId: string; jobId?: string; envelopes: KafkaEnvelope[]; dropped: number; closing: boolean };
+
 let client: Client | undefined;
 const names = new Map<number, { name: string; at: number }>();
 const thumbnails = new Map<string, string | null>();
 const subscribed = new Set<string>();
 const halted = new Map<string, string>();
-const queues = new Map<string, { envelopes: KafkaEnvelope[]; dropped: number }>();
+const queues = new Map<string, Queue>();
 
 const channelsFor = (topic: string) =>
 	(db.query(`SELECT channelId FROM kafka_feeds WHERE topic = ?`).all(topic) as { channelId: string }[]).map(
@@ -90,13 +96,29 @@ function enqueue(raw: KafkaEnvelope): void {
 	}
 	const envelope = { ...raw, data: checked.data };
 	for (const channelId of channelsFor(envelope.topic)) {
-		const queue = queues.get(channelId) ?? { envelopes: [], dropped: 0 };
-		queues.set(channelId, queue);
+		const jobId = isForum(channelId) ? (envelope.server?.jobId ?? "") : undefined;
+		const key = jobId === undefined ? channelId : `${channelId}:${jobId}`;
+		const queue = queues.get(key) ?? { channelId, jobId, envelopes: [], dropped: 0, closing: false };
+		queues.set(key, queue);
 		queue.envelopes.push(envelope);
 		if (queue.envelopes.length > MAX_QUEUED) {
 			queue.envelopes.shift();
 			queue.dropped++;
 		}
+	}
+
+	const { state } = envelope.data as { state?: string };
+	if (envelope.topic === LIFECYCLE && state === "shutdown" && envelope.server) serverGone(envelope.server.jobId);
+}
+
+// a post with messages still queued closes once they are posted
+function serverGone(jobId: string): void {
+	for (const queue of queues.values()) if (queue.jobId === jobId) queue.closing = true;
+	for (const forumId of forumsWithPost(jobId)) {
+		if (queues.has(`${forumId}:${jobId}`) || !client) continue;
+		void closePost(client, forumId, jobId).catch((err) =>
+			console.error("[kafka feed] closing a post failed:", err),
+		);
 	}
 }
 
@@ -110,7 +132,16 @@ function follow(topic: string): void {
 export function subscribeFeed(channelId: string, topic: string): boolean {
 	const added = db.query(`INSERT OR IGNORE INTO kafka_feeds (channelId, topic) VALUES (?, ?)`).run(channelId, topic);
 	follow(topic);
+	if (isForum(channelId)) follow(LIFECYCLE);
 	return added.changes > 0;
+}
+
+/** Recreates a text channel as a list forum with one post per server, and moves its feeds there */
+export async function feedForumFrom(channel: TextChannel): Promise<ForumChannel> {
+	const forum = await forumFrom(channel);
+	db.query(`UPDATE kafka_feeds SET channelId = ? WHERE channelId = ?`).run(forum.id, channel.id);
+	follow(LIFECYCLE);
+	return forum;
 }
 
 /** False if the channel didn't have it */
@@ -158,7 +189,8 @@ const embedChars = (embed: EmbedBuilder) =>
 	(embed.data.footer?.text.length ?? 0) +
 	(embed.data.author?.name.length ?? 0);
 
-async function flush(channelId: string, queue: { envelopes: KafkaEnvelope[]; dropped: number }): Promise<void> {
+async function flush(queue: Queue): Promise<void> {
+	const { channelId, jobId } = queue;
 	const next = queue.envelopes.slice(0, CHAT_LINES);
 	const lookups: FeedLookups = {
 		names: await namesOf(next.flatMap(userIdsOf)),
@@ -189,20 +221,39 @@ async function flush(channelId: string, queue: { envelopes: KafkaEnvelope[]; dro
 		}
 	}
 
-	const channel = await client?.channels.fetch(channelId).catch(() => null);
+	if (!client) return;
+	const payload = { content: lines.join("\n") || undefined, embeds, allowedMentions: { parse: [] } };
+	if (jobId !== undefined) {
+		await sendToPost(client, channelId, jobId, payload).catch((err) =>
+			console.error(`[kafka feed] posting to ${channelId} for ${jobId || "no server"} failed:`, err),
+		);
+		return;
+	}
+	const channel = await client.channels.fetch(channelId).catch(() => null);
 	if (!channel?.isSendable()) {
 		console.error(`[kafka feed] ${channelId} is gone or not sendable; dropping what was due`);
 		return;
 	}
-	await channel
-		.send({ content: lines.join("\n") || undefined, embeds, allowedMentions: { parse: [] } })
-		.catch((err) => console.error(`[kafka feed] posting to ${channelId} failed:`, err));
+	await channel.send(payload).catch((err) => console.error(`[kafka feed] posting to ${channelId} failed:`, err));
+}
+
+async function drain(key: string, queue: Queue): Promise<void> {
+	if (queue.envelopes.length > 0) await flush(queue);
+	if (queue.envelopes.length > 0) return;
+	queues.delete(key);
+	if (queue.closing && queue.jobId && client) await closePost(client, queue.channelId, queue.jobId);
 }
 
 export function startKafkaFeeds(c: Client): void {
 	client = c;
-	const topics = db.query(`SELECT DISTINCT topic FROM kafka_feeds`).all() as { topic: string }[];
-	for (const { topic } of topics) follow(topic);
+	const rows = db.query(`SELECT DISTINCT channelId, topic FROM kafka_feeds`).all() as {
+		channelId: string;
+		topic: string;
+	}[];
+	for (const { channelId, topic } of rows) {
+		follow(topic);
+		if (isForum(channelId)) follow(LIFECYCLE);
+	}
 
 	let flushing = false;
 	setInterval(async () => {
@@ -210,7 +261,9 @@ export function startKafkaFeeds(c: Client): void {
 		flushing = true;
 		try {
 			await Promise.all(
-				[...queues].filter(([, q]) => q.envelopes.length > 0).map(([channelId, q]) => flush(channelId, q)),
+				[...queues].map(([key, queue]) =>
+					drain(key, queue).catch((err) => console.error("[kafka feed] flush failed:", err)),
+				),
 			);
 		} finally {
 			flushing = false;

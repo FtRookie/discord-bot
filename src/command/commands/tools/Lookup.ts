@@ -3,7 +3,7 @@ import { Config } from "@/Config.ts";
 import { Command, userOption } from "@/command/Command.ts";
 import { when } from "@/discord/Log.ts";
 import { can, Perms } from "@/discord/Permissions.ts";
-import { type AccountLink, linkByDiscord, linkByRoblox } from "@/game/AccountLinks.ts";
+import { type AccountLink, linkByRoblox, linksByDiscord } from "@/game/AccountLinks.ts";
 import { type RobloxUser, resolveUser } from "@/game/RobloxUsers.ts";
 import { UserError } from "@/util/Errors.ts";
 import { RateWindow } from "@/util/RateLimit.ts";
@@ -20,13 +20,13 @@ const since = (link: AccountLink) => `linked ${when(link.linkedAt, "R")}`;
 
 export const Lookup = new Command({
 	name: "lookup",
-	description: "Look up a Roblox account by username or ID, or (staff) the one a member linked",
+	description: "Look up a Roblox account by username or ID, or (staff) the ones a member linked",
 	contexts: InteractionContextType.Guild,
 	permissions: Perms.None,
 	ephemeral: true,
 	// one or the other: Discord has no way to require exactly one of two options
 	options: {
-		member: { member: { description: "A Discord member, for the Roblox account they linked (staff only)" } },
+		member: { member: { description: "A Discord member, for the Roblox accounts they linked (staff only)" } },
 		user: userOption({ description: "A Roblox username or user ID", required: false }),
 	},
 	async execute(interaction) {
@@ -49,13 +49,18 @@ export const Lookup = new Command({
 			}
 		} else {
 			if (!seesLinks(caller)) throw new UserError("Only staff can look up account links.");
-			const link = linkByDiscord(member.id);
-			if (!link) {
+			const links = linksByDiscord(member.id);
+			if (links.length === 0) {
 				content = `<@${member.id}> has not linked a Roblox account.`;
 			} else {
 				// the name is optional, so a Roblox outage still shows the ID
-				const user = await resolveUser(String(link.robloxId)).catch(() => undefined);
-				content = `<@${member.id}> → ${user ? robloxLine(user) : `user ID \`${link.robloxId}\``}, ${since(link)}.`;
+				const lines = await Promise.all(
+					links.map(async (link) => {
+						const user = await resolveUser(String(link.robloxId)).catch(() => undefined);
+						return `- ${user ? robloxLine(user) : `user ID \`${link.robloxId}\``}, ${since(link)}`;
+					}),
+				);
+				content = `<@${member.id}> linked ${links.length} Roblox account(s):\n${lines.join("\n")}`;
 			}
 		}
 		await interaction.editReply({ content, allowedMentions: { parse: [] } });

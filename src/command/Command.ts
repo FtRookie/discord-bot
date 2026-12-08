@@ -21,7 +21,7 @@ type Kinds = {
 	integer: IntegerOption;
 	bool: OptionBase;
 	attachment: OptionBase;
-	channel: OptionBase;
+	channel: OptionBase & { forums?: boolean };
 	member: OptionBase; // a Discord user
 };
 type Option = { [K in keyof Kinds]: { [P in K]: Kinds[P] } & { [P in Exclude<keyof Kinds, K>]?: never } }[keyof Kinds];
@@ -101,13 +101,14 @@ function addOptions(builder: SlashCommandBuilder | SlashCommandSubcommandBuilder
 			);
 		} else if (option.channel) {
 			const spec = option.channel;
-			// text channels only: every current use reads or posts messages
 			builder.addChannelOption((o) =>
 				o
 					.setName(name)
 					.setDescription(spec.description)
 					.setRequired(spec.required ?? false)
-					.addChannelTypes(ChannelType.GuildText),
+					.addChannelTypes(
+						...(spec.forums ? [ChannelType.GuildText, ChannelType.GuildForum] : [ChannelType.GuildText]),
+					),
 			);
 		} else if (option.member) {
 			const spec = option.member;

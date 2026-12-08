@@ -1,0 +1,103 @@
+import {
+	ChannelType,
+	type Client,
+	type ForumChannel,
+	ForumLayoutType,
+	type MessageCreateOptions,
+	SortOrderType,
+	type TextChannel,
+	ThreadAutoArchiveDuration,
+} from "discord.js";
+import { db } from "@/util/Database.ts";
+
+db.run(`
+	CREATE TABLE IF NOT EXISTS kafka_forums (
+		channelId TEXT PRIMARY KEY
+	);
+	CREATE TABLE IF NOT EXISTS kafka_posts (
+		forumId TEXT NOT NULL,
+		jobId TEXT NOT NULL,
+		threadId TEXT NOT NULL,
+		closed INTEGER NOT NULL DEFAULT 0,
+		PRIMARY KEY (forumId, jobId)
+	);
+`);
+
+const NO_SERVER = "No server"; // the post for messages no server sent, such as publishes and survey answers
+
+type Post = { threadId: string; closed: number };
+
+const forums = new Set(
+	(db.query(`SELECT channelId FROM kafka_forums`).all() as { channelId: string }[]).map((r) => r.channelId),
+);
+
+export const isForum = (channelId: string) => forums.has(channelId);
+
+/** Lists the forum's posts by latest activity, and routes its feed per server from now on */
+export async function adoptForum(forum: ForumChannel): Promise<void> {
+	await forum.edit({ defaultForumLayout: ForumLayoutType.ListView, defaultSortOrder: SortOrderType.LatestActivity });
+	db.query(`INSERT OR IGNORE INTO kafka_forums (channelId) VALUES (?)`).run(forum.id);
+	forums.add(forum.id);
+}
+
+/** A list-layout forum copying the text channel's name, place and permissions; the text channel is left as it is */
+export async function forumFrom(channel: TextChannel): Promise<ForumChannel> {
+	const forum = await channel.guild.channels.create({
+		name: channel.name,
+		type: ChannelType.GuildForum,
+		parent: channel.parentId,
+		position: channel.position,
+		permissionOverwrites: [...channel.permissionOverwrites.cache.values()],
+		topic: channel.topic ?? undefined,
+		nsfw: channel.nsfw,
+		reason: "Kafka feed forum, one post per game server",
+	});
+	await adoptForum(forum);
+	return forum;
+}
+
+const postOf = (forumId: string, jobId: string) =>
+	db
+		.query(`SELECT threadId, closed FROM kafka_posts WHERE forumId = ? AND jobId = ?`)
+		.get(forumId, jobId) as Post | null;
+
+/** Sends into the server's post, opening one titled with its jobId on its first message */
+export async function sendToPost(client: Client, forumId: string, jobId: string, payload: MessageCreateOptions) {
+	const post = postOf(forumId, jobId);
+	if (post) {
+		const thread = await client.channels.fetch(post.threadId).catch(() => null);
+		if (thread?.isThread() && !thread.locked) {
+			await thread.send(payload);
+			return;
+		}
+	}
+
+	const forum = await client.channels.fetch(forumId);
+	if (forum?.type !== ChannelType.GuildForum) throw new Error("not a forum channel");
+	const thread = await forum.threads.create({
+		name: jobId || NO_SERVER,
+		autoArchiveDuration: ThreadAutoArchiveDuration.OneHour,
+		message: payload,
+	});
+	db.query(
+		`INSERT INTO kafka_posts (forumId, jobId, threadId, closed) VALUES (?, ?, ?, 0)
+		ON CONFLICT(forumId, jobId) DO UPDATE SET threadId = excluded.threadId, closed = 0`,
+	).run(forumId, jobId, thread.id);
+}
+
+/** The forums holding an open post for the server */
+export const forumsWithPost = (jobId: string) =>
+	(
+		db.query(`SELECT forumId FROM kafka_posts WHERE jobId = ? AND closed = 0`).all(jobId) as { forumId: string }[]
+	).map((r) => r.forumId);
+
+/** Says the server is gone, then closes and locks its post so nothing more lands there */
+export async function closePost(client: Client, forumId: string, jobId: string): Promise<void> {
+	const post = postOf(forumId, jobId);
+	if (!post || post.closed) return;
+	db.query(`UPDATE kafka_posts SET closed = 1 WHERE forumId = ? AND jobId = ?`).run(forumId, jobId);
+	const thread = await client.channels.fetch(post.threadId).catch(() => null);
+	if (!thread?.isThread()) return;
+	await thread.send({ content: "**Server shut down.**", allowedMentions: { parse: [] } }).catch(() => {});
+	await thread.edit({ archived: true, locked: true, reason: "Game server shut down" }).catch(() => {});
+}

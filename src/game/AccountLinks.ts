@@ -1,14 +1,27 @@
 import { type KafkaEnvelope, kafkaSubscribe } from "@/game/Kafka.ts";
 import { db } from "@/util/Database.ts";
+import { UserError } from "@/util/Errors.ts";
 
 // the game shows a player a short-lived code and publishes it on game.account_link; /verify redeems it
 db.run(`
-	CREATE TABLE IF NOT EXISTS account_links (
-		discordId TEXT PRIMARY KEY,
-		robloxId INTEGER NOT NULL UNIQUE,
+	CREATE TABLE IF NOT EXISTS roblox_links (
+		robloxId INTEGER PRIMARY KEY,
+		discordId TEXT NOT NULL,
 		linkedAt INTEGER NOT NULL
 	);
+	CREATE INDEX IF NOT EXISTS roblox_links_by_discord ON roblox_links (discordId);
 `);
+
+// account_links held one Roblox account per Discord account
+if (db.query(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'account_links'`).get()) {
+	db.transaction(() => {
+		db.run(`INSERT OR IGNORE INTO roblox_links SELECT robloxId, discordId, linkedAt FROM account_links`);
+		db.run(`DROP TABLE account_links`);
+	})();
+}
+
+/** How many Roblox accounts one Discord account may link */
+export const MAX_LINKS = 10;
 
 const CODE_BACKFILL_MS = 15 * 60_000; // read back on restart; the game gives each code 10 minutes
 
@@ -48,33 +61,34 @@ export function startAccountLinks() {
 	setInterval(() => prune(Date.now()), 60_000);
 }
 
+/** The Roblox account the code was for, now linked; a Roblox account linked to another Discord account moves here */
 export function redeemCode(code: string, discordId: string): number | undefined {
 	const entry = pending.get(code);
-	if (!entry) return undefined;
+	if (!entry || entry.expiresAt <= Date.now()) return undefined;
+	linkAccount(discordId, entry.robloxId);
 	pending.delete(code);
-	if (entry.expiresAt <= Date.now()) return undefined;
-
-	db.transaction(() => {
-		db.query(`DELETE FROM account_links WHERE robloxId = ? OR discordId = ?`).run(entry.robloxId, discordId);
-		db.query(`INSERT INTO account_links (discordId, robloxId, linkedAt) VALUES (?, ?, ?)`).run(
-			discordId,
-			entry.robloxId,
-			Date.now(),
-		);
-	})();
 	return entry.robloxId;
+}
+
+/** Throws a UserError, and links nothing, when the Discord account already has MAX_LINKS others */
+function linkAccount(discordId: string, robloxId: number): void {
+	const others = linksByDiscord(discordId).filter((link) => link.robloxId !== robloxId);
+	if (others.length >= MAX_LINKS) {
+		throw new UserError(`You already have ${MAX_LINKS} Roblox accounts linked, the most allowed.`);
+	}
+	db.query(
+		`INSERT INTO roblox_links (robloxId, discordId, linkedAt) VALUES (?, ?, ?)
+		ON CONFLICT(robloxId) DO UPDATE SET discordId = excluded.discordId, linkedAt = excluded.linkedAt`,
+	).run(robloxId, discordId, Date.now());
 }
 
 export type AccountLink = { discordId: string; robloxId: number; linkedAt: number };
 
-export function linkByDiscord(discordId: string): AccountLink | undefined {
-	return (
-		(db.query(`SELECT * FROM account_links WHERE discordId = ?`).get(discordId) as AccountLink | null) ?? undefined
-	);
+/** Oldest first */
+export function linksByDiscord(discordId: string): AccountLink[] {
+	return db.query(`SELECT * FROM roblox_links WHERE discordId = ? ORDER BY linkedAt`).all(discordId) as AccountLink[];
 }
 
 export function linkByRoblox(robloxId: number): AccountLink | undefined {
-	return (
-		(db.query(`SELECT * FROM account_links WHERE robloxId = ?`).get(robloxId) as AccountLink | null) ?? undefined
-	);
+	return (db.query(`SELECT * FROM roblox_links WHERE robloxId = ?`).get(robloxId) as AccountLink | null) ?? undefined;
 }
