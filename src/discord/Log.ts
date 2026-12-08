@@ -39,7 +39,7 @@ export const LogColor = {
 } as const;
 
 /** Discord timestamp, rendered in each reader's timezone. */
-export const when = (ms: number, format: "f" | "R" = "f") => `<t:${Math.floor(ms / 1000)}:${format}>`;
+export const when = (ms: number, format: "f" | "t" | "R" = "f") => `<t:${Math.floor(ms / 1000)}:${format}>`;
 
 export const who = (user: Pick<User, "id" | "tag">) => `<@${user.id}> (${user.tag}, ${user.id})`;
 

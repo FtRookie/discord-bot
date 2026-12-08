@@ -17,14 +17,15 @@ export const Servers = new Command({
 	ephemeral: true,
 	async execute(interaction) {
 		// no unicast, and SERVERS can't be subscribed to from outside Roblox, so liveness is a broadcast probe
-		const command = createCommand("ping");
-		const acks = await publishAndCollect(command, async (partial) => {
+		const acks = await publishAndCollect(createCommand("ping"), async (partial) => {
 			// only the first page while answers are still arriving: the buttons belong to the settled list
 			const [page] = render(partial, false);
 			await interaction.editReply({ content: page ?? "", allowedMentions: { parse: [] } });
 		});
 
-		await paginate(interaction, render(acks, true));
+		await paginate(interaction, render(acks, true), async () =>
+			render(await publishAndCollect(createCommand("ping")), true),
+		);
 	},
 });
 

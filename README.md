@@ -21,6 +21,10 @@ on Bun.
   - `/pixerialize` — the inverse: downscale an image back to a hex string
   - `/ban` · `/unban` · `/banlog` — Roblox moderation via the Open Cloud API
   - `/lookup` — pick a Discord member or type a Roblox username/ID: shows the Roblox name and ID, and for staff the account link made with `/verify`
+  - `/joinhistory` — when a player is on: minutes online by hour of day and their recent sessions, from the
+    game's join/leave events (kept in the bot's database; Kafka holds only the last 30 days)
+  - `/kafka subscribe|unsubscribe #channel topic` — post every message of a game Kafka topic (reports, bans, chat,
+    errors, …) to a channel as it arrives
   - `/log #channel` — post honeypot bans, deleted/edited messages, every command run (except /reminder and /verify), timeouts, game rollouts and other bot actions there; run it on the same channel again to stop
   - `/reaction add|remove|list` — manage keyword→emoji auto-reactions
 - **Honeypot** — anyone who posts in the trap channel (`Config.honeypot.channelId`) is banned for 15

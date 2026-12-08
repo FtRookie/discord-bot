@@ -4,6 +4,8 @@ import { Ban } from "@/command/commands/moderation/Ban.ts";
 import { Banlog } from "@/command/commands/moderation/Banlog.ts";
 import { Blocks } from "@/command/commands/moderation/Blocks.ts";
 import { Builds } from "@/command/commands/moderation/Builds.ts";
+import { JoinHistory } from "@/command/commands/moderation/JoinHistory.ts";
+import { KafkaCommand } from "@/command/commands/moderation/KafkaCommand.ts";
 import { Kick } from "@/command/commands/moderation/Kick.ts";
 import { LogCommand } from "@/command/commands/moderation/LogCommand.ts";
 import { Players } from "@/command/commands/moderation/Players.ts";
@@ -37,8 +39,10 @@ export const Commands = [
 	Servers,
 	Players,
 	Builds,
+	JoinHistory,
 	Blocks,
 	Storage,
 	Verify,
 	LogCommand,
+	KafkaCommand,
 ] satisfies Command[];

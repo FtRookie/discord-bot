@@ -58,11 +58,9 @@ export const Players = new Command({
 	},
 	async execute(interaction) {
 		const target = interaction.options.getString("target") ?? undefined;
-
-		const command = createCommand("players", undefined, target);
 		// a targeted probe has one possible answerer, so no partial list
-		const acks = await publishAndCollect(
-			command,
+		const pages = await listing(
+			target,
 			target !== undefined
 				? undefined
 				: async (partial) => {
@@ -72,30 +70,30 @@ export const Players = new Command({
 						await interaction.editReply({ content: page ?? "", allowedMentions: { parse: [] } });
 					},
 		);
-
-		if (target !== undefined) {
-			const verdict = targetedVerdict(acks);
-			if (verdict.kind === "acted" && verdict.outcome === "Success") {
-				await paginate(interaction, pagesFor([verdict.ack], `Players on \`${target}\``));
-				return;
-			}
-			await interaction.editReply({ content: targetedMiss(verdict, target), allowedMentions: { parse: [] } });
-			return;
-		}
-
-		const live = acks.filter((a) => a.outcome === "Success");
-		if (live.length === 0) {
-			const content =
-				acks.length === 0
-					? `_No server answered within ${Config.probe.windowMs / 1000}s — none up, or the build predates \`players\`._`
-					: "_Servers answered but none reported a list._";
-			await interaction.editReply({ content, allowedMentions: { parse: [] } });
-			return;
-		}
-
-		await paginate(interaction, pagesFor(live, heading(live, acks, true)));
+		await paginate(interaction, pages, () => listing(target));
 	},
 });
+
+async function listing(
+	target: string | undefined,
+	onPartial?: (partial: CommandAck[]) => Promise<void>,
+): Promise<string[]> {
+	const acks = await publishAndCollect(createCommand("players", undefined, target), onPartial);
+	if (target !== undefined) {
+		const verdict = targetedVerdict(acks);
+		if (verdict.kind === "acted" && verdict.outcome === "Success")
+			return pagesFor([verdict.ack], `Players on \`${target}\``);
+		return [targetedMiss(verdict, target)];
+	}
+
+	const live = acks.filter((a) => a.outcome === "Success");
+	if (live.length > 0) return pagesFor(live, heading(live, acks, true));
+	return [
+		acks.length === 0
+			? `_No server answered within ${Config.probe.windowMs / 1000}s — none up, or the build predates \`players\`._`
+			: "_Servers answered but none reported a list._",
+	];
+}
 
 function heading(live: CommandAck[], acks: CommandAck[], settled: boolean): string {
 	const total = live.reduce((sum, a) => sum + namesOf(a).length, 0);

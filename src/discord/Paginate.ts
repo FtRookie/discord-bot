@@ -57,39 +57,66 @@ const payload = (body: PageBody) => ({
 });
 const loadingBody = (page: LazyPage): PageBody => ({ content: page.loading, embeds: page.embeds });
 
-/** Renders `pages` under ◀ ▶ controls on an already-deferred reply; a single page is sent plain. */
-export async function paginate(interaction: ChatInputCommandInteraction, pages: Page[]): Promise<void> {
-	const first = pages[0] ?? "_Nothing to show._";
-	if (pages.length <= 1) {
-		const now = bodyNow(first);
-		if (!now && typeof first === "object" && "make" in first)
-			await interaction.editReply({ ...payload(loadingBody(first)), allowedMentions: { parse: [] } });
-		await interaction.editReply({ ...payload(await bodyLater(first)), allowedMentions: { parse: [] } });
+const EMPTY = "_Nothing to show._";
+
+/**
+ * Renders `pages` under ◀ ▶ controls on an already-deferred reply, with a Refresh button that replaces them with
+ * `refresh()`'s; a single page with no refresh is sent plain.
+ */
+export async function paginate(
+	interaction: ChatInputCommandInteraction,
+	initial: Page[],
+	refresh?: () => Promise<Page[]>,
+): Promise<void> {
+	let pages = initial.length > 0 ? initial : [EMPTY];
+	if (pages.length === 1 && !refresh) {
+		const only = pages[0] ?? EMPTY;
+		if (!bodyNow(only) && typeof only === "object" && "make" in only)
+			await interaction.editReply({ ...payload(loadingBody(only)), allowedMentions: { parse: [] } });
+		await interaction.editReply({ ...payload(await bodyLater(only)), allowedMentions: { parse: [] } });
 		return;
 	}
 
 	let page = 0;
-	const controls = (index: number, active: boolean) =>
-		new ActionRowBuilder<ButtonBuilder>().addComponents(
-			new ButtonBuilder()
-				.setCustomId("prev")
-				.setLabel("◀")
-				.setStyle(ButtonStyle.Secondary)
-				.setDisabled(!active || index === 0),
-			new ButtonBuilder()
-				.setCustomId("page")
-				.setLabel(`${index + 1} / ${pages.length}`)
-				.setStyle(ButtonStyle.Secondary)
-				.setDisabled(true),
-			new ButtonBuilder()
-				.setCustomId("next")
-				.setLabel("▶")
-				.setStyle(ButtonStyle.Secondary)
-				.setDisabled(!active || index === pages.length - 1),
-		);
+	let refreshing = false;
+	// each click's own token, so edits keep working past the command's 15 minutes
+	let editor: Pick<ChatInputCommandInteraction, "editReply"> = interaction;
+
+	const controls = (index: number, active: boolean) => {
+		const row = new ActionRowBuilder<ButtonBuilder>();
+		if (pages.length > 1) {
+			row.addComponents(
+				new ButtonBuilder()
+					.setCustomId("prev")
+					.setLabel("◀")
+					.setStyle(ButtonStyle.Secondary)
+					.setDisabled(!active || index === 0),
+				new ButtonBuilder()
+					.setCustomId("page")
+					.setLabel(`${index + 1} / ${pages.length}`)
+					.setStyle(ButtonStyle.Secondary)
+					.setDisabled(true),
+				new ButtonBuilder()
+					.setCustomId("next")
+					.setLabel("▶")
+					.setStyle(ButtonStyle.Secondary)
+					.setDisabled(!active || index === pages.length - 1),
+			);
+		}
+		if (refresh) {
+			row.addComponents(
+				new ButtonBuilder()
+					.setCustomId("refresh")
+					.setLabel(refreshing ? "Refreshing…" : "↻ Refresh")
+					.setStyle(ButtonStyle.Primary)
+					.setDisabled(!active || refreshing),
+			);
+		}
+		return row;
+	};
 
 	const shown = (index: number): PageBody => {
-		const p = pages[index] ?? first;
+		const p = pages[index] ?? EMPTY;
 		return bodyNow(p) ?? loadingBody(p as LazyPage);
 	};
 
@@ -103,12 +130,13 @@ export async function paginate(interaction: ChatInputCommandInteraction, pages: 
 		for (const [i, other] of pages.entries()) if (i !== index && i !== index + 1) cancel(other);
 
 		const next = pages[index + 1];
-		const p = pages[index] ?? first;
+		const p = pages[index] ?? EMPTY;
+		const current = pages;
 		if (!bodyNow(p)) {
 			void bodyLater(p).then(
 				(body) => {
-					if (page !== index) return;
-					return interaction.editReply({ ...payload(body), components: [controls(index, true)] });
+					if (page !== index || pages !== current) return;
+					return editor.editReply({ ...payload(body), components: [controls(index, true)] });
 				},
 				() => {},
 			);
@@ -124,12 +152,32 @@ export async function paginate(interaction: ChatInputCommandInteraction, pages: 
 	});
 
 	collector.on("collect", async (i) => {
-		page = Math.max(0, Math.min(i.customId === "next" ? page + 1 : page - 1, pages.length - 1));
-		await i.update({ ...payload(shown(page)), components: [controls(page, true)] });
+		editor = i;
+		collector.resetTimer();
+		if (i.customId !== "refresh" || !refresh) {
+			page = Math.max(0, Math.min(i.customId === "next" ? page + 1 : page - 1, pages.length - 1));
+			await i.update({ ...payload(shown(page)), components: [controls(page, true)] });
+			fillIn(page);
+			return;
+		}
+
+		refreshing = true;
+		await i.update({ components: [controls(page, true)] });
+		try {
+			const fresh = await refresh();
+			for (const p of pages) cancel(p);
+			pages = fresh.length > 0 ? fresh : [EMPTY];
+		} catch (err) {
+			console.error("[paginate] refresh failed:", err);
+		} finally {
+			refreshing = false;
+		}
+		page = Math.min(page, pages.length - 1);
+		await i.editReply({ ...payload(shown(page)), components: [controls(page, true)] }).catch(() => {});
 		fillIn(page);
 	});
 
 	collector.on("end", () => {
-		void interaction.editReply({ components: [controls(page, false)] }).catch(() => {});
+		void editor.editReply({ components: [controls(page, false)] }).catch(() => {});
 	});
 }

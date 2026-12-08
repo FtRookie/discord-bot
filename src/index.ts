@@ -14,6 +14,8 @@ import { startAccountLinks } from "@/game/AccountLinks.ts";
 import { startKafkaAcks } from "@/game/Acks.ts";
 import { startGameAlerts } from "@/game/GameAlerts.ts";
 import { startGameChannel } from "@/game/GameChannel.ts";
+import { startKafkaFeeds } from "@/game/KafkaFeeds.ts";
+import { startPlayerSessions } from "@/game/PlayerSessions.ts";
 import { startWatchers } from "@/game/Publish.ts";
 import { respondToMessage } from "@/responses/MessageResponder.ts";
 import { seedBuiltinRules } from "@/responses/PhraseResponses.ts";
@@ -44,7 +46,9 @@ client.once(Events.ClientReady, async (c) => {
 	start("game channel", startGameChannel);
 	start("Kafka acks", startKafkaAcks);
 	start("account links", startAccountLinks);
+	start("player sessions", startPlayerSessions);
 	start("game alerts", startGameAlerts);
+	start("kafka feeds", () => startKafkaFeeds(client));
 	start("reminders", () => startReminders(client));
 	start("build notifications", () => startBuildNotifications(client));
 	start("honeypot", () => startHoneypot(client));

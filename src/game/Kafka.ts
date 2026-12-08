@@ -34,6 +34,12 @@ export async function kafkaPublish(messages: KafkaEnvelope[]): Promise<void> {
 	if (rejected) throw new Error(`Kafka client rejected ${rejected.eventId}: ${rejected.error}`);
 }
 
+/** One page, at most the client's 1,000, of a topic's messages with `at` after `since`, in the order Kafka received them */
+export async function kafkaRead(topic: string, since: number): Promise<KafkaEnvelope[]> {
+	const key = token();
+	return key ? readSince(key, topic, since) : [];
+}
+
 async function readSince(key: string, topic: string, since: number): Promise<KafkaEnvelope[]> {
 	const res = await fetch(`${Config.kafka.baseUrl}/messages/${topic}?since=${since}`, {
 		headers: headers(key),
