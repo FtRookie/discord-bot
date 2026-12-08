@@ -61,8 +61,15 @@ function player(id: unknown, { names }: FeedLookups): string | undefined {
 	return `[${names.get(id) ?? id}](https://www.roblox.com/users/${id}/profile) \`${id}\``;
 }
 
+/** Not a Kafka topic: the bot's own record of an /announce a server showed, laid out among its chat */
+export const ANNOUNCEMENT = "bot.announcement";
+
 /** A chat message as one line of text: `[channel] **name**: message`, the channel left out for RBXGeneral */
 export function chatLine(envelope: KafkaEnvelope, { names }: FeedLookups): string {
+	if (envelope.topic === ANNOUNCEMENT) {
+		const { text } = envelope.data as { text: string };
+		return clip(`📢 **Announcement**: ${escapeMarkdown(text.replace(/\s+/g, " "))}`, 1000);
+	}
 	const d = envelope.data as { userId: number; channel: string; text?: string };
 	const channel = d.channel === "RBXGeneral" ? "" : `[${escapeMarkdown(d.channel)}] `;
 	const name = escapeMarkdown(names.get(d.userId) ?? String(d.userId));

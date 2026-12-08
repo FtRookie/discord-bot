@@ -1,6 +1,6 @@
 import type { Client, EmbedBuilder, ForumChannel, TextChannel } from "discord.js";
 import { clip } from "@/discord/Log.ts";
-import { chatLine, type FeedLookups, feedEmbed, imageIdOf, userIdsOf } from "@/game/FeedFormats.ts";
+import { ANNOUNCEMENT, chatLine, type FeedLookups, feedEmbed, imageIdOf, userIdsOf } from "@/game/FeedFormats.ts";
 import { closePost, forumFrom, forumsWithPost, isForum, sendToPost } from "@/game/FeedForums.ts";
 import { checkPayload } from "@/game/FeedSchemas.ts";
 import { type KafkaEnvelope, kafkaSubscribe } from "@/game/Kafka.ts";
@@ -50,6 +50,8 @@ const MESSAGE_EMBED_CHARS = 6_000; // Discord's cap across all embeds of one mes
 const MESSAGE_CHARS = 2_000;
 const CHAT_LINES = 40;
 const CHAT = "game.chat";
+const isLine = (envelope: KafkaEnvelope | undefined): envelope is KafkaEnvelope =>
+	envelope?.topic === CHAT || envelope?.topic === ANNOUNCEMENT;
 const NAME_TTL_MS = 60 * 60_000;
 const THUMBNAILS = "https://thumbnails.roblox.com/v1/assets";
 const MAX_THUMBNAILS = 500;
@@ -95,20 +97,37 @@ function enqueue(raw: KafkaEnvelope): void {
 		return;
 	}
 	const envelope = { ...raw, data: checked.data };
-	for (const channelId of channelsFor(envelope.topic)) {
-		const jobId = isForum(channelId) ? (envelope.server?.jobId ?? "") : undefined;
-		const key = jobId === undefined ? channelId : `${channelId}:${jobId}`;
-		const queue = queues.get(key) ?? { channelId, jobId, envelopes: [], dropped: 0, closing: false };
-		queues.set(key, queue);
-		queue.envelopes.push(envelope);
-		if (queue.envelopes.length > MAX_QUEUED) {
-			queue.envelopes.shift();
-			queue.dropped++;
-		}
-	}
+	for (const channelId of channelsFor(envelope.topic)) queueFor(channelId, envelope);
 
 	const { state } = envelope.data as { state?: string };
 	if (envelope.topic === LIFECYCLE && state === "shutdown" && envelope.server) serverGone(envelope.server.jobId);
+}
+
+function queueFor(channelId: string, envelope: KafkaEnvelope): void {
+	const jobId = isForum(channelId) ? (envelope.server?.jobId ?? "") : undefined;
+	const key = jobId === undefined ? channelId : `${channelId}:${jobId}`;
+	const queue = queues.get(key) ?? { channelId, jobId, envelopes: [], dropped: 0, closing: false };
+	queues.set(key, queue);
+	queue.envelopes.push(envelope);
+	if (queue.envelopes.length > MAX_QUEUED) {
+		queue.envelopes.shift();
+		queue.dropped++;
+	}
+}
+
+/**
+ * Puts an /announce a server showed into the chat feeds, among that server's chat. A text channel, which mixes every
+ * server, takes it only once: pass `everyServer` for the first server's call alone
+ */
+export function feedAnnouncement(text: string, jobId: string, everyServer: boolean): void {
+	const envelope: KafkaEnvelope = {
+		eventId: `announcement-${jobId}`,
+		topic: ANNOUNCEMENT,
+		at: Date.now(),
+		server: { jobId, placeVersion: 0 },
+		data: { text },
+	};
+	for (const channelId of channelsFor(CHAT)) if (everyServer || isForum(channelId)) queueFor(channelId, envelope);
 }
 
 // a post with messages still queued closes once they are posted
@@ -201,9 +220,9 @@ async function flush(queue: Queue): Promise<void> {
 
 	// a run of chat is one message of lines; anything else, up to the next chat, a message of embeds
 	const embeds: EmbedBuilder[] = [];
-	if (queue.envelopes[0]?.topic === CHAT) {
+	if (isLine(queue.envelopes[0])) {
 		let chars = lines.join("\n").length;
-		while (queue.envelopes[0]?.topic === CHAT && lines.length < CHAT_LINES) {
+		while (isLine(queue.envelopes[0]) && lines.length < CHAT_LINES) {
 			const line = chatLine(queue.envelopes[0], lookups);
 			if (chars + line.length + 1 > MESSAGE_CHARS) break;
 			chars += line.length + 1;
@@ -212,7 +231,7 @@ async function flush(queue: Queue): Promise<void> {
 		}
 	} else {
 		let chars = 0;
-		while (embeds.length < 10 && queue.envelopes[0] && queue.envelopes[0].topic !== CHAT) {
+		while (embeds.length < 10 && queue.envelopes[0] && !isLine(queue.envelopes[0])) {
 			const embed = feedEmbed(queue.envelopes[0], lookups);
 			if (embeds.length > 0 && chars + embedChars(embed) > MESSAGE_EMBED_CHARS) break;
 			chars += embedChars(embed);

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { chatLine, feedEmbed, imageIdOf, userIdsOf } from "@/game/FeedFormats.ts";
+import { ANNOUNCEMENT, chatLine, feedEmbed, imageIdOf, userIdsOf } from "@/game/FeedFormats.ts";
 import type { KafkaEnvelope } from "@/game/Kafka.ts";
 
 const envelope = (topic: string, data: unknown): KafkaEnvelope => ({
@@ -20,6 +20,14 @@ describe("kafka feed layouts", () => {
 			"[RBXTeamBlue] **alice**: \\*\\*go\\*\\*",
 		);
 		expect(line({ userId: 2, channel: "RBXGeneral" })).toBe("**2**: *text hidden by Roblox*");
+	});
+
+	test("an announcement is a chat line of its own, markdown escaped", () => {
+		const line = chatLine(envelope(ANNOUNCEMENT, { text: "server *restart*\nsoon" }), {
+			names,
+			images: new Map(),
+		});
+		expect(line).toBe("📢 **Announcement**: server \\*restart\\* soon");
 	});
 
 	test("the server and time go in an embed's footer", () => {

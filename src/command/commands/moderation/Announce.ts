@@ -5,6 +5,7 @@ import { Perms } from "@/discord/Permissions.ts";
 import type { CommandAck } from "@/game/Acks.ts";
 import { targetedVerdict } from "@/game/Acks.ts";
 import { createCommand, publishAndCollect } from "@/game/GameCommands.ts";
+import { feedAnnouncement } from "@/game/KafkaFeeds.ts";
 import { UserError } from "@/util/Errors.ts";
 import { blockedWord, screen } from "@/util/Filter.ts";
 
@@ -59,7 +60,17 @@ export const Announce = new Command({
 		const hit = screen(text);
 		if (hit) throw blockedWord(hit, "your announcement");
 
-		const acks = await publishAndCollect(createCommand("announce", { text, display, ttl }, target));
+		// as each server confirms, so the line lands among that server's chat where players saw it
+		const logged = new Set<string>();
+		const logShown = async (acks: CommandAck[]) => {
+			for (const ack of acks) {
+				if (ack.outcome !== "Success" || logged.has(ack.jobId)) continue;
+				feedAnnouncement(text, ack.jobId, logged.size === 0);
+				logged.add(ack.jobId);
+			}
+		};
+		const acks = await publishAndCollect(createCommand("announce", { text, display, ttl }, target), logShown);
+		await logShown(acks);
 		const scope = `${display}, replays ${ttl}s`;
 		const response = target ? targetedReply(acks, target, scope) : broadcastReply(acks, scope, text);
 
