@@ -26,7 +26,8 @@ on Bun.
   - `/kafka subscribe|unsubscribe #channel topic` — post every message of a game Kafka topic (reports, bans, chat,
     errors, …) to a channel as it arrives. A forum channel gets one post per game server, titled with its jobId and [public|private|reserved], and
     locked when the server shuts down. A forum set to the gallery layout instead gets a post per message, tagged
-    with its device and any star rating, as suits bug reports and surveys
+    with its severity, star rating and device, as suits bug reports and surveys; subscribing one also posts what
+    Kafka still holds (30 days), and a restart catches up on what arrived while the bot was down
   - `/log #channel` — post honeypot bans, deleted/edited messages, every command run (except /reminder and /verify), timeouts, game rollouts and other bot actions there; run it on the same channel again to stop
   - `/reaction add|remove|list` — manage keyword→emoji auto-reactions
 - **Honeypot** — anyone who posts in the trap channel (`Config.honeypot.channelId`) is banned for 15

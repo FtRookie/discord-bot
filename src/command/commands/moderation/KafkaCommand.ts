@@ -1,9 +1,10 @@
 import { ChannelType, InteractionContextType } from "discord.js";
 import { Command } from "@/command/Command.ts";
 import { Perms } from "@/discord/Permissions.ts";
-import { adoptForum, isGallery } from "@/game/FeedForums.ts";
+import { GALLERY_TAGS } from "@/game/FeedFormats.ts";
+import { addTags, adoptForum, isGallery } from "@/game/FeedForums.ts";
 import { kafkaEnabled } from "@/game/Kafka.ts";
-import { FEED_TOPICS, haltedReason, subscribeFeed, unsubscribeFeed } from "@/game/KafkaFeeds.ts";
+import { backfillGallery, FEED_TOPICS, haltedReason, subscribeFeed, unsubscribeFeed } from "@/game/KafkaFeeds.ts";
 import { UserError } from "@/util/Errors.ts";
 
 const topicChoices = Object.fromEntries(FEED_TOPICS.map((topic) => [topic, topic]));
@@ -41,6 +42,16 @@ export const KafkaCommand = new Command({
 			content = subscribeFeed(channel.id, topic)
 				? `Posting \`${topic}\` to <#${channel.id}>${shape}.`
 				: `<#${channel.id}> already gets \`${topic}\`${shape}.`;
+			if (forum && isGallery(channel.id)) {
+				await addTags(channel, GALLERY_TAGS[topic] ?? []);
+				content += await backfillGallery(channel.id, topic).then(
+					(n) => (n > 0 ? `\nPosting ${n} earlier message(s) that Kafka still holds, oldest first.` : ""),
+					(err) => {
+						console.error(`[kafka] backfilling ${topic} into ${channel.id} failed:`, err);
+						return "\n-# Couldn't read the earlier messages from Kafka; only new ones will be posted.";
+					},
+				);
+			}
 			if (!kafkaEnabled()) content += "\n-# KAFKA_TOKEN isn't set, so nothing will arrive until it is.";
 			const halted = haltedReason(topic);
 			if (halted)

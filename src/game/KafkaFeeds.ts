@@ -1,4 +1,5 @@
 import type { Client, EmbedBuilder } from "discord.js";
+import { Config } from "@/Config.ts";
 import { clip } from "@/discord/Log.ts";
 import {
 	ANNOUNCEMENT,
@@ -11,7 +12,7 @@ import {
 } from "@/game/FeedFormats.ts";
 import { closePost, forumsWithPost, isForum, isGallery, openGalleryPost, sendToPost } from "@/game/FeedForums.ts";
 import { checkPayload } from "@/game/FeedSchemas.ts";
-import { type KafkaEnvelope, kafkaSubscribe } from "@/game/Kafka.ts";
+import { type KafkaEnvelope, kafkaRead, kafkaSubscribe } from "@/game/Kafka.ts";
 import { lookupNames } from "@/game/RobloxUsers.ts";
 import { db } from "@/util/Database.ts";
 
@@ -20,6 +21,13 @@ db.run(`
 		channelId TEXT NOT NULL,
 		topic TEXT NOT NULL,
 		PRIMARY KEY (channelId, topic)
+	);
+	CREATE TABLE IF NOT EXISTS kafka_gallery_posts (
+		channelId TEXT NOT NULL,
+		eventId TEXT NOT NULL,
+		topic TEXT NOT NULL,
+		at INTEGER NOT NULL,
+		PRIMARY KEY (channelId, eventId)
 	);
 `);
 
@@ -54,6 +62,7 @@ export const FEED_TOPICS = [
 
 const FLUSH_MS = 2_000; // Discord allows about 5 messages per 5 s per channel
 const MAX_QUEUED = 200;
+const MAX_GALLERY_QUEUED = 5_000; // a backfill queues all of a topic that Kafka still holds
 const MESSAGE_EMBED_CHARS = 6_000; // Discord's cap across all embeds of one message
 const MESSAGE_CHARS = 2_000;
 const CHAT_LINES = 40;
@@ -117,7 +126,7 @@ function queueFor(channelId: string, envelope: KafkaEnvelope): void {
 	const queue = queues.get(key) ?? { channelId, jobId, envelopes: [], dropped: 0, closing: false };
 	queues.set(key, queue);
 	queue.envelopes.push(envelope);
-	if (queue.envelopes.length > MAX_QUEUED) {
+	if (queue.envelopes.length > (isGallery(channelId) ? MAX_GALLERY_QUEUED : MAX_QUEUED)) {
 		queue.envelopes.shift();
 		queue.dropped++;
 	}
@@ -166,6 +175,55 @@ export function subscribeFeed(channelId: string, topic: string): boolean {
 /** False if the channel didn't have it */
 export function unsubscribeFeed(channelId: string, topic: string): boolean {
 	return db.query(`DELETE FROM kafka_feeds WHERE channelId = ? AND topic = ?`).run(channelId, topic).changes > 0;
+}
+
+const postedTo = (channelId: string, eventId: string) =>
+	db.query(`SELECT 1 FROM kafka_gallery_posts WHERE channelId = ? AND eventId = ?`).get(channelId, eventId) !== null;
+
+const recordPost = db.query(
+	`INSERT OR IGNORE INTO kafka_gallery_posts (channelId, eventId, topic, at) VALUES (?, ?, ?, ?)`,
+);
+
+/**
+ * Queues the topic's messages Kafka still holds, from `since` (by default as far back as it keeps), that the gallery
+ * hasn't posted, oldest first; how many. A message that no longer fits the schema is skipped, not halted on
+ */
+export async function backfillGallery(
+	channelId: string,
+	topic: string,
+	since = Date.now() - Config.kafka.retentionMs,
+): Promise<number> {
+	if (halted.has(topic)) return 0;
+	const found = new Map<string, KafkaEnvelope>();
+	for (;;) {
+		const page = await kafkaRead(topic, since);
+		for (const raw of page) {
+			const checked = checkPayload(topic, raw.data);
+			if (checked.ok && !postedTo(channelId, raw.eventId)) found.set(raw.eventId, { ...raw, data: checked.data });
+		}
+		const last = page.at(-1)?.at;
+		// a page is in arrival order, so the next starts a margin before its last `at` to catch late batches
+		const next = last === undefined ? since : last - Config.kafka.catchUpMarginMs;
+		if (page.length < Config.kafka.readPage || next <= since) break;
+		since = next;
+	}
+	const queued = new Set(queues.get(channelId)?.envelopes.map((e) => e.eventId));
+	const missing = [...found.values()].filter((e) => !queued.has(e.eventId)).sort((a, b) => a.at - b.at);
+	for (const envelope of missing) queueFor(channelId, envelope);
+	return missing.length;
+}
+
+// from a margin before the newest post, so a restart doesn't lose what arrived while the bot was down
+function catchUpGallery(channelId: string, topic: string): void {
+	const newest = (
+		db
+			.query(`SELECT MAX(at) AS at FROM kafka_gallery_posts WHERE channelId = ? AND topic = ?`)
+			.get(channelId, topic) as { at: number | null }
+	).at;
+	const since = newest === null ? undefined : newest - Config.kafka.catchUpMarginMs;
+	backfillGallery(channelId, topic, since).catch((err) =>
+		console.error(`[kafka feed] catching up ${topic} in ${channelId} failed:`, err),
+	);
 }
 async function namesOf(ids: number[]): Promise<Map<number, string>> {
 	const now = Date.now();
@@ -219,16 +277,20 @@ async function flush(queue: Queue): Promise<void> {
 	queue.dropped = 0;
 
 	if (isGallery(channelId)) {
-		const envelope = queue.envelopes.shift() as KafkaEnvelope;
-		if (!client) return;
+		while (queue.envelopes[0] && postedTo(channelId, queue.envelopes[0].eventId)) queue.envelopes.shift();
+		const envelope = queue.envelopes.shift();
+		if (!envelope || !client) return;
 		const payload = {
 			content: lines.join("\n") || undefined,
 			embeds: [feedEmbed(envelope, lookups)],
 			allowedMentions: { parse: [] },
 		};
-		await openGalleryPost(client, channelId, galleryPost(envelope), payload).catch((err) =>
-			console.error(`[kafka feed] opening a post in ${channelId} failed:`, err),
-		);
+		try {
+			await openGalleryPost(client, channelId, galleryPost(envelope), payload);
+			recordPost.run(channelId, envelope.eventId, envelope.topic, envelope.at);
+		} catch (err) {
+			console.error(`[kafka feed] opening a post in ${channelId} failed:`, err);
+		}
 		return;
 	}
 
@@ -286,6 +348,7 @@ export function startKafkaFeeds(c: Client): void {
 	for (const { channelId, topic } of rows) {
 		follow(topic);
 		if (isForum(channelId)) follow(LIFECYCLE);
+		if (isGallery(channelId)) catchUpGallery(channelId, topic);
 	}
 
 	let flushing = false;

@@ -54,6 +54,8 @@ export const Config = {
 		reconnectMs: 5_000, // also the wait between read-back attempts
 		readBackAttempts: 3,
 		catchUpMarginMs: 15_000, // game events are sent in 10s batches, so they can carry an `at` that far back
+		retentionMs: 30 * 24 * 60 * 60 * 1000, // the Kafka client's retentionDays
+		readPage: 1000, // the most messages the client returns for one read
 	},
 	alerts: {
 		// game.block_content.loud: the game already reports only sounds held loud for over a second

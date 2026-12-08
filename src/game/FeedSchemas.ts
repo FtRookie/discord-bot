@@ -54,6 +54,9 @@ const SCHEMAS: Record<string, TSchema> = {
 		body: Text,
 		details: t.Optional(Text),
 		device: Device,
+		// sent by the game (BugReportPopup) but not named in Topics.ts; a string, so a new severity can't halt the feed
+		severity: t.Optional(Text),
+		modelError: t.Optional(t.Boolean()),
 	}),
 	"game.player_report": t.Object({
 		reporterId: UserId,

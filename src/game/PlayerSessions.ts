@@ -15,7 +15,6 @@ db.run(`
 `);
 
 const TOPIC = "game.join_leave";
-const KAFKA_RETENTION_MS = 30 * 24 * 60 * 60 * 1000; // the Kafka client's retentionDays
 const OPEN_SESSION_MS = 12 * 60 * 60 * 1000; // a join with no leave yet counts as still on for at most this long
 
 type JoinLeave = { at: number; joined: boolean; jobId?: string; minutes?: number };
@@ -42,7 +41,7 @@ function record(envelope: KafkaEnvelope): void {
 
 async function catchUp(): Promise<void> {
 	const newest = (db.query(`SELECT MAX(at) AS at FROM join_leave`).get() as { at: number | null }).at;
-	let since = newest === null ? Date.now() - KAFKA_RETENTION_MS : newest - Config.kafka.catchUpMarginMs;
+	let since = newest === null ? Date.now() - Config.kafka.retentionMs : newest - Config.kafka.catchUpMarginMs;
 	for (;;) {
 		const page = await kafkaRead(TOPIC, since);
 		db.transaction(() => {
@@ -51,7 +50,7 @@ async function catchUp(): Promise<void> {
 		const last = page.at(-1)?.at;
 		// a page is in arrival order, so the next starts a margin before its last `at` to catch late batches
 		const next = last === undefined ? since : last - Config.kafka.catchUpMarginMs;
-		if (page.length < 1000 || next <= since) return;
+		if (page.length < Config.kafka.readPage || next <= since) return;
 		since = next;
 	}
 }

@@ -12,6 +12,7 @@ type Data = Record<string, unknown>;
 const USER_KEYS = ["userId", "reporterId", "targetId", "by", "creatorId"];
 const ASSET_URL = "https://create.roblox.com/store/asset/";
 const ZERO_WIDTH_SPACE = String.fromCharCode(0x200b);
+const MODEL_ERROR = "Model error";
 
 /** Every Roblox user id a payload names, for one batched name lookup */
 export function userIdsOf(envelope: KafkaEnvelope): number[] {
@@ -161,7 +162,12 @@ const LAYOUTS: Record<string, (data: Data, lookups: FeedLookups) => Layout> = {
 	"game.bug_report": (d, l) => ({
 		title: `Bug report: ${d.topic}`,
 		color: LogColor.Warning,
-		lines: [row("Player", player(d.userId, l)), row("Device", d.device)],
+		lines: [
+			row("Player", player(d.userId, l)),
+			row("Device", d.device),
+			row("Severity", d.severity),
+			d.modelError === true && `**${MODEL_ERROR}**`,
+		],
 		body: [quote(String(d.body ?? ""), 2000), typeof d.details === "string" && block(d.details, 1200)]
 			.filter(Boolean)
 			.join("\n"),
@@ -330,15 +336,26 @@ function jsonEmbed(envelope: KafkaEnvelope): EmbedBuilder {
 		.setDescription(block(JSON.stringify(envelope.data ?? null, null, 2), 4000, "json"));
 }
 
-/** One message as an embed laid out for its topic; an unknown topic or an unexpected payload shows as JSON */
 const POST_TITLE = 100; // Discord's cap on a thread name
+const DEVICES = ["Desktop", "Touch", "Gamepad"];
+const SEVERITIES = ["Cosmetic", "Minor", "Severe", "Game-Dead"]; // the game's bugSeverities (shared/Remotes.ts)
+const stars = (rating: number) => `${rating}★`;
 
-/** A gallery post's title and tags for one message: what it is about, the device and any star rating */
+/** Every tag a gallery of the topic's messages can use, made when it is subscribed so they can be filtered on at once */
+export const GALLERY_TAGS: Record<string, string[]> = {
+	"game.bug_report": [...SEVERITIES, MODEL_ERROR, ...DEVICES],
+	"game.survey": [5, 4, 3, 2, 1].map(stars).concat(DEVICES),
+};
+
+/** A gallery post's title and tags for one message: what it is about, then severity, rating and device */
 export function galleryPost(envelope: KafkaEnvelope): { title: string; tags: string[] } {
 	const d = (envelope.data ?? {}) as Data;
-	const tags = [typeof d.device === "string" && d.device, typeof d.rating === "number" && `${d.rating}★`].filter(
-		(tag): tag is string => typeof tag === "string",
-	);
+	const tags = [
+		typeof d.severity === "string" && d.severity,
+		d.modelError === true && MODEL_ERROR,
+		typeof d.rating === "number" && stars(d.rating),
+		typeof d.device === "string" && d.device,
+	].filter((tag): tag is string => typeof tag === "string");
 	const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 	let title: string;
 	if (envelope.topic === "game.bug_report" && typeof d.topic === "string") title = oneLine(d.topic);
@@ -348,6 +365,7 @@ export function galleryPost(envelope: KafkaEnvelope): { title: string; tags: str
 	return { title: clip(title || envelope.topic, POST_TITLE), tags };
 }
 
+/** One message as an embed laid out for its topic; an unknown topic or an unexpected payload shows as JSON */
 export function feedEmbed(
 	envelope: KafkaEnvelope,
 	lookups: FeedLookups = { names: new Map(), images: new Map() },

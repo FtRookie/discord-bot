@@ -65,6 +65,14 @@ export async function adoptForum(forum: ForumChannel): Promise<void> {
 
 const MAX_TAGS = 20; // Discord's cap on a forum's tags; a post takes at most 5
 
+/** Adds the tags the forum doesn't have yet, as many as fit under Discord's cap, in the order given */
+export async function addTags(forum: ForumChannel, names: string[]): Promise<ForumChannel> {
+	const missing = names.filter((name) => !forum.availableTags.some((tag) => tag.name === name));
+	const room = missing.slice(0, MAX_TAGS - forum.availableTags.length);
+	if (room.length === 0) return forum;
+	return forum.setAvailableTags([...forum.availableTags, ...room.map((name) => ({ name }))]);
+}
+
 /** Opens a post of its own for one message, tagged, adding to the forum any tag it doesn't have yet */
 export async function openGalleryPost(
 	client: Client,
@@ -74,11 +82,7 @@ export async function openGalleryPost(
 ): Promise<void> {
 	const forum = await client.channels.fetch(forumId);
 	if (forum?.type !== ChannelType.GuildForum) throw new Error("not a forum channel");
-	const missing = post.tags.filter((name) => !forum.availableTags.some((tag) => tag.name === name));
-	const tagged =
-		missing.length > 0 && forum.availableTags.length + missing.length <= MAX_TAGS
-			? await forum.setAvailableTags([...forum.availableTags, ...missing.map((name) => ({ name }))])
-			: forum;
+	const tagged = await addTags(forum, post.tags);
 	const appliedTags = post.tags.flatMap((name) => tagged.availableTags.find((tag) => tag.name === name)?.id ?? []);
 	await tagged.threads.create({
 		name: post.title,

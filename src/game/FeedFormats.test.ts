@@ -22,13 +22,16 @@ describe("kafka feed layouts", () => {
 		expect(line({ userId: 2, channel: "RBXGeneral" })).toBe("**2**: *text hidden by Roblox*");
 	});
 
-	test("a gallery post is titled by the report's topic or the survey's stars, and tagged by device and rating", () => {
+	test("a gallery post is titled by the report's topic or the survey's stars, and tagged by severity, rating and device", () => {
 		const bug = { userId: 1, topic: "Wings\nfall off", body: "they do", device: "Touch" };
 		expect(galleryPost(envelope("game.bug_report", bug))).toEqual({ title: "Wings fall off", tags: ["Touch"] });
+		const rated = { ...bug, severity: "Severe", modelError: true };
+		expect(galleryPost(envelope("game.bug_report", rated)).tags).toEqual(["Severe", "Model error", "Touch"]);
+		expect(feedEmbed(envelope("game.bug_report", rated)).data.description).toContain("**Severity** Severe");
 		const survey = { rating: 4, text: "fun  game", device: "Desktop", placeVersion: 1 };
 		expect(galleryPost(envelope("game.survey", survey))).toEqual({
 			title: "★★★★☆ fun game",
-			tags: ["Desktop", "4★"],
+			tags: ["4★", "Desktop"],
 		});
 		const silent = galleryPost(envelope("game.survey", { rating: 1, device: "Gamepad", placeVersion: 1 }));
 		expect(silent.title).toBe("★☆☆☆☆ (no comment)");
