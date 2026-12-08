@@ -36,8 +36,12 @@ export const isForum = (channelId: string) => forums.has(channelId);
 /** Lists the forum's posts by latest activity, and routes its feed per server from now on */
 export async function adoptForum(forum: ForumChannel): Promise<void> {
 	await forum.edit({ defaultForumLayout: ForumLayoutType.ListView, defaultSortOrder: SortOrderType.LatestActivity });
-	db.query(`INSERT OR IGNORE INTO kafka_forums (channelId) VALUES (?)`).run(forum.id);
-	forums.add(forum.id);
+	markForum(forum.id);
+}
+
+function markForum(channelId: string): void {
+	db.query(`INSERT OR IGNORE INTO kafka_forums (channelId) VALUES (?)`).run(channelId);
+	forums.add(channelId);
 }
 
 /** A list-layout forum copying the text channel's name, place and permissions; the text channel is left as it is */
@@ -50,9 +54,11 @@ export async function forumFrom(channel: TextChannel): Promise<ForumChannel> {
 		permissionOverwrites: [...channel.permissionOverwrites.cache.values()],
 		topic: channel.topic ?? undefined,
 		nsfw: channel.nsfw,
+		defaultForumLayout: ForumLayoutType.ListView,
+		defaultSortOrder: SortOrderType.LatestActivity,
 		reason: "Kafka feed forum, one post per game server",
 	});
-	await adoptForum(forum);
+	markForum(forum.id);
 	return forum;
 }
 
