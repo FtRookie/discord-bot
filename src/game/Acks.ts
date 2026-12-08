@@ -109,12 +109,25 @@ export function knownServers(acks: CommandAck[]): Set<string> {
 	return all;
 }
 
+const MAX_KINDS = 500;
+const kinds = new Map<string, ServerKind>();
+
+function rememberKind(jobId: string, kind: ServerKind): void {
+	kinds.delete(jobId);
+	kinds.set(jobId, kind);
+	if (kinds.size > MAX_KINDS) kinds.delete(kinds.keys().next().value as string);
+}
+
+/** Whether a server is public, private or reserved, as its last answer to a bot command said */
+export const serverKind = (jobId: string): ServerKind | undefined => kinds.get(jobId);
+
 /** Keyed by jobId, so one answer via both HTTP and Kafka counts once; false for an unknown id, without allocating. */
 export function recordAck(id: string, ack: CommandAck): boolean {
 	const acks = pending.get(id);
 	if (!acks) return false;
 
 	acks.set(ack.jobId, ack);
+	if (ack.kind) rememberKind(ack.jobId, ack.kind);
 	console.log(`[game] ack ${id} from ${ack.jobId} ${ack.outcome}`);
 	listeners.get(id)?.();
 	return true;
