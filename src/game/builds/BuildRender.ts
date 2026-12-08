@@ -57,10 +57,15 @@ function materialOf(name: string) {
 	return materialCache.get(name);
 }
 
-function sample(tex: Texture, u: number, v: number): [number, number, number, number] {
+/** Where in `tex.rgba` the texel at (u, v) starts, wrapping */
+function texelOf(tex: Texture, u: number, v: number): number {
 	const x = Math.min(tex.w - 1, Math.max(0, Math.floor((u - Math.floor(u)) * tex.w)));
 	const y = Math.min(tex.h - 1, Math.max(0, Math.floor((v - Math.floor(v)) * tex.h)));
-	const i = (y * tex.w + x) * 4;
+	return (y * tex.w + x) * 4;
+}
+
+function sample(tex: Texture, u: number, v: number): [number, number, number, number] {
+	const i = texelOf(tex, u, v);
 	return [tex.rgba[i]!, tex.rgba[i + 1]!, tex.rgba[i + 2]!, tex.rgba[i + 3]!];
 }
 
@@ -523,6 +528,21 @@ function smoothNormals(mesh: Mesh): Float32Array {
 	}
 	return out;
 }
+// a block's geometry depends only on its kind and size, and a build repeats the same few thousand times
+const MAX_SHAPES = 4096;
+const shapes = new Map<string, { mesh: Mesh; normals: Float32Array }>();
+function shaped(kind: string, size: Vec, make: () => Mesh): { mesh: Mesh; normals: Float32Array } {
+	const key = `${kind}|${size.join(",")}`;
+	let entry = shapes.get(key);
+	if (!entry) {
+		if (shapes.size >= MAX_SHAPES) shapes.clear();
+		const mesh = make();
+		entry = { mesh, normals: smoothNormals(mesh) };
+		shapes.set(key, entry);
+	}
+	return entry;
+}
+
 type PartInfo = { size: Vec; material: string; decals: DecalUse[] };
 export type RenderStats = { blocks: number; unknown: string[] };
 
@@ -536,6 +556,9 @@ function scaleOf(block: SaveBlock): Vec {
 }
 
 const channel = (v: unknown, fallback: number) => (isNum(v) ? Math.max(0, Math.min(255, Math.round(v))) : fallback);
+
+// measured: a pixel loop written inline in renderPlots runs about 3× slower than the same loop in a function of its own
+const hot = (pass: () => void) => pass();
 
 const CAMERA_AZIMUTH = 325; // degrees: looking along the row of plots, the way a player sees them from the road
 const MAX_W = 1600;
@@ -598,28 +621,31 @@ export function renderPlots(
 				const world = matmul(R, Rp);
 				const origin = mul3(R, offset).map((v, k) => v + [px, py, pz][k]!) as Vec;
 
-				let mesh: Mesh;
 				const shape = p.class === "Part" ? p.shape : p.class;
-				if (p.class === "MeshPart" && p.meshId) {
-					const m = meshOf(p.meshId);
-					if (m) {
-						mesh = fitted(m, size);
-						stats.meshes++;
-					} else {
-						mesh = box(size);
-						stats.meshFallback++;
+				const union = p.class === "UnionOperation" ? unions[shapeKey(p.name, p.size)] : undefined;
+				const kind =
+					p.class === "MeshPart" && p.meshId
+						? `mesh ${p.meshId}`
+						: union
+							? `union ${shapeKey(p.name, p.size)}`
+							: (shape ?? "");
+				const { mesh, normals } = shaped(kind, size, () => {
+					if (p.class === "MeshPart" && p.meshId) {
+						const m = meshOf(p.meshId);
+						return m ? fitted(m, size) : box(size);
 					}
-				} else if (p.class === "UnionOperation" && unions[shapeKey(p.name, p.size)]) {
-					mesh = unionMesh(unions[shapeKey(p.name, p.size)]!, size);
-					stats.unionsBuilt++;
-				} else if (shape === "Wedge" || shape === "WedgePart") mesh = wedge(size);
-				else if (shape === "CornerWedge" || shape === "CornerWedgePart") mesh = cornerWedge(size);
-				else if (shape === "Cylinder") mesh = cylinder(size);
-				else if (shape === "Ball") mesh = ball(size);
-				else {
-					if (p.class === "UnionOperation") stats.unions++;
-					mesh = box(size);
-				}
+					if (union) return unionMesh(union, size);
+					if (shape === "Wedge" || shape === "WedgePart") return wedge(size);
+					if (shape === "CornerWedge" || shape === "CornerWedgePart") return cornerWedge(size);
+					if (shape === "Cylinder") return cylinder(size);
+					if (shape === "Ball") return ball(size);
+					return box(size);
+				});
+				if (p.class === "MeshPart" && p.meshId) {
+					if (meshOf(p.meshId)) stats.meshes++;
+					else stats.meshFallback++;
+				} else if (union) stats.unionsBuilt++;
+				else if (p.class === "UnionOperation") stats.unions++;
 
 				const color = p.staticColor ? (p.color[0] << 16) | (p.color[1] << 8) | p.color[2] : col;
 				const material =
@@ -640,7 +666,6 @@ export function renderPlots(
 					mesh.pos[i * 3 + 1] as number,
 					mesh.pos[i * 3 + 2] as number,
 				];
-				const normals = smoothNormals(mesh);
 				const nw = (k: number): Vec =>
 					mul3(world, [normals[k * 3]!, normals[k * 3 + 1]!, normals[k * 3 + 2]!]) as Vec;
 				for (let i = 0; i < mesh.idx.length; i += 3) {
@@ -758,8 +783,9 @@ export function renderPlots(
 				) as Vec;
 				const d = [wc[0]! - c[0], wc[1]! - c[1], wc[2]! - c[2]];
 				const lc = [0, 1, 2].map((j) => Rw[j]! * d[0]! + Rw[3 + j]! * d[1]! + Rw[6 + j]! * d[2]!) as Vec;
-				const mesh =
-					part.shape === "Wedge" ? wedge(size) : part.shape === "Cylinder" ? cylinder(size) : box(size);
+				const { mesh, normals } = shaped(`ground ${part.shape}`, size, () =>
+					part.shape === "Wedge" ? wedge(size) : part.shape === "Cylinder" ? cylinder(size) : box(size),
+				);
 				const decals = decalUse(part.decals);
 				const overlay = (part.t ?? 0) >= 0.95;
 				if (overlay && decals.length === 0) continue;
@@ -767,7 +793,6 @@ export function renderPlots(
 				// decals and textures lay out over the whole face, not the clipped piece
 				partInfo[id] = { size: part.size, material: part.material, decals };
 				const color = (part.color[0] << 16) | (part.color[1] << 8) | part.color[2];
-				const normals = smoothNormals(mesh);
 				const l = (i: number): Vec => [
 					mesh.pos[i * 3]! + lc[0],
 					mesh.pos[i * 3 + 1]! + lc[1],
@@ -915,34 +940,41 @@ export function renderPlots(
 	const SMW = Math.ceil((sMaxX - sMinX) / texel) + 4,
 		SMH = Math.ceil((sMaxY - sMinY) / texel) + 4;
 	const shadowDepth = new Float32Array(SMW * SMH).fill(-Infinity);
-	for (const [a0, b0, c0] of LP) {
-		const [a, b, c] = [a0, b0, c0].map(
-			(p) => [(p[0] - sMinX) / texel + 2, (p[1] - sMinY) / texel + 2, p[2]] as Vec,
-		) as [Vec, Vec, Vec];
-		const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-		if (Math.abs(area) < 1e-12) continue;
-		const x0 = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0]))),
-			x1 = Math.min(SMW - 1, Math.ceil(Math.max(a[0], b[0], c[0])));
-		const y0 = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1]))),
-			y1 = Math.min(SMH - 1, Math.ceil(Math.max(a[1], b[1], c[1])));
-		for (let y = y0; y <= y1; y++)
-			for (let x = x0; x <= x1; x++) {
-				const px = x + 0.5,
-					py = y + 0.5;
-				const w0 = ((b[0] - px) * (c[1] - py) - (b[1] - py) * (c[0] - px)) / area;
-				const w1 = ((c[0] - px) * (a[1] - py) - (c[1] - py) * (a[0] - px)) / area;
-				const w2 = 1 - w0 - w1;
-				if (w0 < -1e-6 || w1 < -1e-6 || w2 < -1e-6) continue;
-				const z = w0 * a[2] + w1 * b[2] + w2 * c[2];
-				const at = y * SMW + x;
-				if (z > shadowDepth[at]!) shadowDepth[at] = z;
-			}
-	}
+	hot(() => {
+		for (const [a0, b0, c0] of LP) {
+			const [a, b, c] = [a0, b0, c0].map(
+				(p) => [(p[0] - sMinX) / texel + 2, (p[1] - sMinY) / texel + 2, p[2]] as Vec,
+			) as [Vec, Vec, Vec];
+			const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+			if (Math.abs(area) < 1e-12) continue;
+			const x0 = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0]))),
+				x1 = Math.min(SMW - 1, Math.ceil(Math.max(a[0], b[0], c[0])));
+			const y0 = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1]))),
+				y1 = Math.min(SMH - 1, Math.ceil(Math.max(a[1], b[1], c[1])));
+			for (let y = y0; y <= y1; y++)
+				for (let x = x0; x <= x1; x++) {
+					const px = x + 0.5,
+						py = y + 0.5;
+					const w0 = ((b[0] - px) * (c[1] - py) - (b[1] - py) * (c[0] - px)) / area;
+					const w1 = ((c[0] - px) * (a[1] - py) - (c[1] - py) * (a[0] - px)) / area;
+					const w2 = 1 - w0 - w1;
+					if (w0 < -1e-6 || w1 < -1e-6 || w2 < -1e-6) continue;
+					const z = w0 * a[2] + w1 * b[2] + w2 * c[2];
+					const at = y * SMW + x;
+					if (z > shadowDepth[at]!) shadowDepth[at] = z;
+				}
+		}
+	});
 	// 3×3 samples; n pushes the lookup off the surface so it does not shadow itself
-	function sunlit(p: Vec, n: Vec): number {
-		const q = lightProj([p[0] + n[0] * texel * 1.5, p[1] + n[1] * texel * 1.5, p[2] + n[2] * texel * 1.5]);
-		const sx = (q[0] - sMinX) / texel + 2,
-			sy = (q[1] - sMinY) / texel + 2;
+	function sunlit(px: number, py: number, pz: number, nx: number, ny: number, nz: number): number {
+		const ox = px + nx * texel * 1.5,
+			oy = py + ny * texel * 1.5,
+			oz = pz + nz * texel * 1.5;
+		const q0 = ox * LR[0] + oy * LR[1] + oz * LR[2],
+			q1 = ox * LU[0] + oy * LU[1] + oz * LU[2],
+			q2 = ox * LIGHT[0] + oy * LIGHT[1] + oz * LIGHT[2];
+		const sx = (q0 - sMinX) / texel + 2,
+			sy = (q1 - sMinY) / texel + 2;
 		let lit = 0;
 		for (let dy = -1; dy <= 1; dy++)
 			for (let dx = -1; dx <= 1; dx++) {
@@ -952,7 +984,7 @@ export function renderPlots(
 					lit++;
 					continue;
 				}
-				if (shadowDepth[y * SMW + x]! <= q[2] + texel * 1.5) lit++;
+				if (shadowDepth[y * SMW + x]! <= q2 + texel * 1.5) lit++;
 			}
 		return lit / 9;
 	}
@@ -961,8 +993,36 @@ export function renderPlots(
 		.map((_, i) => i)
 		.filter((i) => opaque(tris[i]!))
 		.sort((a, b) => Number(tris[a]!.decalOnly) - Number(tris[b]!.decalOnly));
-	order.forEach((i) => {
-		const q0 = P[i]!;
+
+	// one triangle's shading inputs, built only for triangles that end up visible somewhere
+	type Setup = {
+		tri: Tri;
+		a: Vec;
+		b: Vec;
+		c: Vec;
+		area: number;
+		na: Vec;
+		nb: Vec;
+		nc: Vec;
+		neon: boolean;
+		ks: number;
+		sharp: number;
+		decal?: DecalUse & { right: Vec; up: Vec; w: number; h: number };
+		mat: ReturnType<typeof materialOf>;
+		ua: number;
+		va: number;
+		base: number[];
+	};
+	const project = (i: number): { a: Vec; b: Vec; c: Vec; area: number } => {
+		const [a, b, c] = P[i]!.map(
+			(p) => [((p[0] - minX) * scale + PAD) * SS, ((p[1] - minY) * scale + PAD) * SS, p[2]] as Vec,
+		) as [Vec, Vec, Vec];
+		return { a, b, c, area: (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) };
+	};
+	const setups: (Setup | undefined)[] = [];
+	const setupOf = (i: number): Setup => {
+		const ready = setups[i];
+		if (ready) return ready;
 		const tri = tris[i] as Tri;
 		const info = partInfo[tri.part]!;
 		const n = norm(cross(sub(tri.b, tri.a), sub(tri.c, tri.a)));
@@ -972,12 +1032,11 @@ export function renderPlots(
 		if (flip < 0) nl = [-nl[0], -nl[1], -nl[2]];
 		const sideOf = (v: Vec): Vec =>
 			dot(v, n) < 0 ? [-v[0] * flip, -v[1] * flip, -v[2] * flip] : [v[0] * flip, v[1] * flip, v[2] * flip];
-		const [na, nb, nc] = [sideOf(tri.na), sideOf(tri.nb), sideOf(tri.nc)];
 		const neon = info.material === "Neon";
 		const [ks, sharp] = shine[info.material] ?? [0.1, 20];
 
 		// the decal on the box face this surface faces, as Roblox projects it
-		let decal: (DecalUse & { right: Vec; up: Vec; w: number; h: number }) | undefined;
+		let decal: Setup["decal"];
 		let bestFace = "",
 			best = 0.3;
 		for (const [name, f] of Object.entries(FACES)) {
@@ -993,9 +1052,6 @@ export function renderPlots(
 			const right = cross(f.up, f.n);
 			decal = { ...d, right, up: f.up, w: axisSize(info.size, right), h: axisSize(info.size, f.up) };
 		}
-		if (tri.decalOnly && !decal) return;
-
-		const mat = materialOf(info.material);
 		const ax =
 			Math.abs(nl[0]) > Math.abs(nl[1])
 				? Math.abs(nl[0]) > Math.abs(nl[2])
@@ -1005,48 +1061,163 @@ export function renderPlots(
 					? 1
 					: 2;
 		const [ua, va] = ax === 0 ? [2, 1] : ax === 1 ? [0, 2] : [0, 1];
-		const base = [(tri.color >> 16) & 255, (tri.color >> 8) & 255, tri.color & 255].map((c) =>
-			neon ? Math.min(255, c * 1.25 + 30) : c,
-		);
-		const bias = 0;
+		const setup: Setup = {
+			tri,
+			...project(i),
+			na: sideOf(tri.na),
+			nb: sideOf(tri.nb),
+			nc: sideOf(tri.nc),
+			neon,
+			ks,
+			sharp,
+			decal,
+			mat: materialOf(info.material),
+			ua,
+			va,
+			base: [(tri.color >> 16) & 255, (tri.color >> 8) & 255, tri.color & 255].map((c) =>
+				neon ? Math.min(255, c * 1.25 + 30) : c,
+			),
+		};
+		setups[i] = setup;
+		return setup;
+	};
 
-		const q = q0.map(
-			(p) => [((p[0] - minX) * scale + PAD) * SS, ((p[1] - minY) * scale + PAD) * SS, p[2] + bias] as Vec,
-		);
-		const [a, b, c] = q as [Vec, Vec, Vec];
-		const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-		if (Math.abs(area) < 1e-9) return;
-		const x0 = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0])));
-		const x1 = Math.min(W - 1, Math.ceil(Math.max(a[0], b[0], c[0])));
-		const y0 = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1])));
-		const y1 = Math.min(H - 1, Math.ceil(Math.max(a[1], b[1], c[1])));
-		for (let y = y0; y <= y1; y++) {
-			const py = y + 0.5;
-			for (let x = x0; x <= x1; x++) {
-				const px = x + 0.5;
-				const w0 = ((b[0] - px) * (c[1] - py) - (b[1] - py) * (c[0] - px)) / area;
-				const w1 = ((c[0] - px) * (a[1] - py) - (c[1] - py) * (a[0] - px)) / area;
-				const w2 = 1 - w0 - w1;
-				if (w0 < -1e-6 || w1 < -1e-6 || w2 < -1e-6) continue;
-				const z = w0 * a[2] + w1 * b[2] + w2 * c[2];
-				const at = y * W + x;
-				if (tri.decalOnly ? partAt[at]! < 0 || z < depth[at]! - 0.05 : z <= depth[at]! + 1e-3) continue;
-				const lp: Vec = [
-					w0 * tri.la[0] + w1 * tri.lb[0] + w2 * tri.lc[0],
-					w0 * tri.la[1] + w1 * tri.lb[1] + w2 * tri.lc[1],
-					w0 * tri.la[2] + w1 * tri.lb[2] + w2 * tri.lc[2],
-				];
-				let [r, g, bl] = base as [number, number, number];
-				let bump = 1;
-				if (mat && !tri.decalOnly) {
-					const [tr, tg, tb] = sample(mat.tex, lp[ua]! / STUDS_PER_TILE, lp[va]! / STUDS_PER_TILE);
-					bump = (tr + tg + tb) / 3 / mat.mean;
-					r *= bump;
-					g *= bump;
-					bl *= bump;
+	// visibility first, so each pixel is shaded once, by the triangle that ends up in front
+	const triAt = new Int32Array(W * H).fill(-1);
+	hot(() => {
+		for (const i of order) {
+			const tri = tris[i]!;
+			if (tri.decalOnly) continue;
+			const { a, b, c, area } = project(i);
+			if (Math.abs(area) < 1e-9) continue;
+			const x0 = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0])));
+			const x1 = Math.min(W - 1, Math.ceil(Math.max(a[0], b[0], c[0])));
+			const y0 = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1])));
+			const y1 = Math.min(H - 1, Math.ceil(Math.max(a[1], b[1], c[1])));
+			for (let y = y0; y <= y1; y++) {
+				const py = y + 0.5;
+				for (let x = x0; x <= x1; x++) {
+					const px = x + 0.5;
+					const w0 = ((b[0] - px) * (c[1] - py) - (b[1] - py) * (c[0] - px)) / area;
+					const w1 = ((c[0] - px) * (a[1] - py) - (c[1] - py) * (a[0] - px)) / area;
+					const w2 = 1 - w0 - w1;
+					if (w0 < -1e-6 || w1 < -1e-6 || w2 < -1e-6) continue;
+					const z = w0 * a[2] + w1 * b[2] + w2 * c[2];
+					const at = y * W + x;
+					if (z <= depth[at]! + 1e-3) continue;
+					depth[at] = z;
+					partAt[at] = tri.part;
+					triAt[at] = i;
 				}
-				if (decal) {
-					// a Texture tiles from the face's top-left corner; a Decal stretches over the face
+			}
+		}
+	});
+
+	hot(() => {
+		for (let at = 0; at < W * H; at++) {
+			const i = triAt[at]!;
+			if (i < 0) continue;
+			const { tri, a, b, c, area, na, nb, nc, neon, ks, sharp, decal, mat, ua, va, base } = setupOf(i);
+			const px = (at % W) + 0.5;
+			const py = Math.floor(at / W) + 0.5;
+			const w0 = ((b[0] - px) * (c[1] - py) - (b[1] - py) * (c[0] - px)) / area;
+			const w1 = ((c[0] - px) * (a[1] - py) - (c[1] - py) * (a[0] - px)) / area;
+			const w2 = 1 - w0 - w1;
+			const lx = w0 * tri.la[0] + w1 * tri.lb[0] + w2 * tri.lc[0],
+				ly = w0 * tri.la[1] + w1 * tri.lb[1] + w2 * tri.lc[1],
+				lz = w0 * tri.la[2] + w1 * tri.lb[2] + w2 * tri.lc[2];
+			let r = base[0]!,
+				g = base[1]!,
+				bl = base[2]!;
+			let bump = 1;
+			if (mat) {
+				const lu = ua === 0 ? lx : ua === 1 ? ly : lz;
+				const lv = va === 0 ? lx : va === 1 ? ly : lz;
+				const t = texelOf(mat.tex, lu / STUDS_PER_TILE, lv / STUDS_PER_TILE);
+				bump = (mat.tex.rgba[t]! + mat.tex.rgba[t + 1]! + mat.tex.rgba[t + 2]!) / 3 / mat.mean;
+				r *= bump;
+				g *= bump;
+				bl *= bump;
+			}
+			if (decal) {
+				// a Texture tiles from the face's top-left corner; a Decal stretches over the face
+				const su = lx * decal.right[0] + ly * decal.right[1] + lz * decal.right[2] + decal.w / 2,
+					sv = decal.h / 2 - (lx * decal.up[0] + ly * decal.up[1] + lz * decal.up[2]);
+				const u = decal.tile
+					? (su - decal.offset[0]) / decal.tile[0]
+					: Math.min(Math.max(su / decal.w, 0), 0.9999);
+				const v = decal.tile
+					? (sv - decal.offset[1]) / decal.tile[1]
+					: Math.min(Math.max(sv / decal.h, 0), 0.9999);
+				const t = texelOf(decal.tex, u, v);
+				const rgba = decal.tex.rgba;
+				const k = (rgba[t + 3]! / 255) * decal.alpha;
+				r = r * (1 - k) + rgba[t]! * decal.tint[0] * k;
+				g = g * (1 - k) + rgba[t + 1]! * decal.tint[1] * k;
+				bl = bl * (1 - k) + rgba[t + 2]! * decal.tint[2] * k;
+			}
+			albedo[at * 3] = r;
+			albedo[at * 3 + 1] = g;
+			albedo[at * 3 + 2] = bl;
+			emissive[at] = neon ? 1 : 0;
+			if (neon) continue;
+
+			const sx = w0 * na[0] + w1 * nb[0] + w2 * nc[0],
+				sy = w0 * na[1] + w1 * nb[1] + w2 * nc[1],
+				sz = w0 * na[2] + w1 * nb[2] + w2 * nc[2];
+			const len = Math.hypot(sx, sy, sz) || 1;
+			const nx = sx / len,
+				ny = sy / len,
+				nz = sz / len;
+			const sky = (ny + 1) / 2;
+			for (let k = 0; k < 3; k++) ambient[at * 3 + k] = GROUND[k]! + (SKY[k]! - GROUND[k]!) * sky;
+			const facing = nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2];
+			const lit =
+				facing > 0
+					? sunlit(
+							w0 * tri.a[0] + w1 * tri.b[0] + w2 * tri.c[0],
+							w0 * tri.a[1] + w1 * tri.b[1] + w2 * tri.c[1],
+							w0 * tri.a[2] + w1 * tri.b[2] + w2 * tri.c[2],
+							nx,
+							ny,
+							nz,
+						)
+					: 0;
+			direct[at] = Math.max(0, facing) * lit;
+			specular[at] =
+				facing > 0
+					? ks * Math.min(bump, 1.6) * Math.max(0, nx * HALF[0] + ny * HALF[1] + nz * HALF[2]) ** sharp * lit
+					: 0;
+		}
+	});
+
+	// decal-only surfaces blend over the finished albedo of whatever is in front
+	hot(() => {
+		for (const i of order) {
+			if (!tris[i]!.decalOnly) continue;
+			const { a, b, c, area, decal } = setupOf(i);
+			if (!decal || Math.abs(area) < 1e-9) continue;
+			const x0 = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0])));
+			const x1 = Math.min(W - 1, Math.ceil(Math.max(a[0], b[0], c[0])));
+			const y0 = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1])));
+			const y1 = Math.min(H - 1, Math.ceil(Math.max(a[1], b[1], c[1])));
+			const tri = tris[i]!;
+			for (let y = y0; y <= y1; y++) {
+				const py = y + 0.5;
+				for (let x = x0; x <= x1; x++) {
+					const px = x + 0.5;
+					const w0 = ((b[0] - px) * (c[1] - py) - (b[1] - py) * (c[0] - px)) / area;
+					const w1 = ((c[0] - px) * (a[1] - py) - (c[1] - py) * (a[0] - px)) / area;
+					const w2 = 1 - w0 - w1;
+					if (w0 < -1e-6 || w1 < -1e-6 || w2 < -1e-6) continue;
+					const z = w0 * a[2] + w1 * b[2] + w2 * c[2];
+					const at = y * W + x;
+					if (partAt[at]! < 0 || z < depth[at]! - 0.05) continue;
+					const lp: Vec = [
+						w0 * tri.la[0] + w1 * tri.lb[0] + w2 * tri.lc[0],
+						w0 * tri.la[1] + w1 * tri.lb[1] + w2 * tri.lc[1],
+						w0 * tri.la[2] + w1 * tri.lb[2] + w2 * tri.lc[2],
+					];
 					const su = dot(lp, decal.right) + decal.w / 2,
 						sv = decal.h / 2 - dot(lp, decal.up);
 					const [u, v] = decal.tile
@@ -1054,45 +1225,11 @@ export function renderPlots(
 						: [Math.min(Math.max(su / decal.w, 0), 0.9999), Math.min(Math.max(sv / decal.h, 0), 0.9999)];
 					const [dr, dg, db, da] = sample(decal.tex, u, v);
 					const k = (da / 255) * decal.alpha;
-					if (tri.decalOnly) {
-						if (k < 0.01) continue;
-						for (const [ch, val] of [
-							[0, dr * decal.tint[0]],
-							[1, dg * decal.tint[1]],
-							[2, db * decal.tint[2]],
-						] as const)
-							albedo[at * 3 + ch] = albedo[at * 3 + ch]! * (1 - k) + val * k;
-						continue;
-					}
-					r = r * (1 - k) + dr * decal.tint[0] * k;
-					g = g * (1 - k) + dg * decal.tint[1] * k;
-					bl = bl * (1 - k) + db * decal.tint[2] * k;
+					if (k < 0.01) continue;
+					albedo[at * 3] = albedo[at * 3]! * (1 - k) + dr * decal.tint[0] * k;
+					albedo[at * 3 + 1] = albedo[at * 3 + 1]! * (1 - k) + dg * decal.tint[1] * k;
+					albedo[at * 3 + 2] = albedo[at * 3 + 2]! * (1 - k) + db * decal.tint[2] * k;
 				}
-				if (tri.decalOnly) continue;
-				depth[at] = z;
-				partAt[at] = tri.part;
-				albedo[at * 3] = r;
-				albedo[at * 3 + 1] = g;
-				albedo[at * 3 + 2] = bl;
-				emissive[at] = neon ? 1 : 0;
-				if (neon) continue;
-
-				const nn = norm([
-					w0 * na[0] + w1 * nb[0] + w2 * nc[0],
-					w0 * na[1] + w1 * nb[1] + w2 * nc[1],
-					w0 * na[2] + w1 * nb[2] + w2 * nc[2],
-				]);
-				const sky = (nn[1] + 1) / 2;
-				for (let k = 0; k < 3; k++) ambient[at * 3 + k] = GROUND[k]! + (SKY[k]! - GROUND[k]!) * sky;
-				const facing = dot(nn, LIGHT);
-				const wp: Vec = [
-					w0 * tri.a[0] + w1 * tri.b[0] + w2 * tri.c[0],
-					w0 * tri.a[1] + w1 * tri.b[1] + w2 * tri.c[1],
-					w0 * tri.a[2] + w1 * tri.b[2] + w2 * tri.c[2],
-				];
-				const lit = facing > 0 ? sunlit(wp, nn) : 0;
-				direct[at] = Math.max(0, facing) * lit;
-				specular[at] = facing > 0 ? ks * Math.min(bump, 1.6) * Math.max(0, dot(nn, HALF)) ** sharp * lit : 0;
 			}
 		}
 	});
@@ -1107,52 +1244,57 @@ export function renderPlots(
 		[Math.SQRT1_2, Math.SQRT1_2],
 		[Math.SQRT1_2, -Math.SQRT1_2],
 	];
-	for (let y = 0; y < H; y++)
-		for (let x = 0; x < W; x++) {
-			const at = y * W + x;
-			if (partAt[at]! < 0 || emissive[at]) continue;
-			const z = depth[at]!;
-			let occ = 0,
-				n = 0;
-			for (const r of [aoRadius * 0.5, aoRadius])
-				for (const [dx, dy] of dirs) {
-					const ox = Math.round(dx * r),
-						oy = Math.round(dy * r);
-					const xa = x + ox,
-						ya = y + oy,
-						xb = x - ox,
-						yb = y - oy;
-					if (xa < 0 || ya < 0 || xa >= W || ya >= H || xb < 0 || yb < 0 || xb >= W || yb >= H) continue;
-					const za = depth[ya * W + xa]!,
-						zb = depth[yb * W + xb]!;
-					n++;
-					if (!Number.isFinite(za) || !Number.isFinite(zb)) continue;
-					const studs = r / pxPerStud;
-					const rise = (za - z + (zb - z)) / 2;
-					if (rise > studs * 3) continue;
-					occ += Math.min(1, Math.max(0, rise / studs));
-				}
-			if (n) occlusion[at] = 1 - 0.6 * (occ / n);
-		}
+	hot(() => {
+		for (let y = 0; y < H; y++)
+			for (let x = 0; x < W; x++) {
+				const at = y * W + x;
+				if (partAt[at]! < 0 || emissive[at]) continue;
+				const z = depth[at]!;
+				let occ = 0,
+					n = 0;
+				for (const r of [aoRadius * 0.5, aoRadius])
+					for (const [dx, dy] of dirs) {
+						const ox = Math.round(dx * r),
+							oy = Math.round(dy * r);
+						const xa = x + ox,
+							ya = y + oy,
+							xb = x - ox,
+							yb = y - oy;
+						if (xa < 0 || ya < 0 || xa >= W || ya >= H || xb < 0 || yb < 0 || xb >= W || yb >= H) continue;
+						const za = depth[ya * W + xa]!,
+							zb = depth[yb * W + xb]!;
+						n++;
+						if (!Number.isFinite(za) || !Number.isFinite(zb)) continue;
+						const studs = r / pxPerStud;
+						const rise = (za - z + (zb - z)) / 2;
+						if (rise > studs * 3) continue;
+						occ += Math.min(1, Math.max(0, rise / studs));
+					}
+				if (n) occlusion[at] = 1 - 0.6 * (occ / n);
+			}
+	});
 
 	const final = new Float32Array(W * H * 3);
-	for (let sy = 0; sy < H; sy++)
-		for (let sx = 0; sx < W; sx++) {
-			const at = sy * W + sx;
-			for (let c = 0; c < 3; c++) {
-				if (partAt[at]! < 0) {
-					final[at * 3 + c] = [150, 196, 232][c]! + ([228, 239, 248][c]! - [150, 196, 232][c]!) * (sy / H);
-					continue;
+	hot(() => {
+		for (let sy = 0; sy < H; sy++)
+			for (let sx = 0; sx < W; sx++) {
+				const at = sy * W + sx;
+				for (let c = 0; c < 3; c++) {
+					if (partAt[at]! < 0) {
+						final[at * 3 + c] =
+							[150, 196, 232][c]! + ([228, 239, 248][c]! - [150, 196, 232][c]!) * (sy / H);
+						continue;
+					}
+					const alb = albedo[at * 3 + c]!;
+					if (emissive[at]) {
+						final[at * 3 + c] = alb;
+						continue;
+					}
+					const light = ambient[at * 3 + c]! * occlusion[at]! + SUN[c]! * direct[at]!;
+					final[at * 3 + c] = Math.min(255, alb * light + 255 * specular[at]!);
 				}
-				const alb = albedo[at * 3 + c]!;
-				if (emissive[at]) {
-					final[at * 3 + c] = alb;
-					continue;
-				}
-				const light = ambient[at * 3 + c]! * occlusion[at]! + SUN[c]! * direct[at]!;
-				final[at * 3 + c] = Math.min(255, alb * light + 255 * specular[at]!);
 			}
-		}
+	});
 
 	// translucent surfaces, far to near, blended over what is already drawn
 	const glass = tris
@@ -1160,63 +1302,67 @@ export function renderPlots(
 		.filter((i) => !opaque(tris[i]!) && (tris[i]!.alpha ?? 1) > 0.01 && !tris[i]!.decalOnly);
 	const nearness = (i: number) => P[i]![0][2] + P[i]![1][2] + P[i]![2][2];
 	glass.sort((a, b) => nearness(a) - nearness(b));
-	for (const i of glass) {
-		const tri = tris[i]!;
-		const info = partInfo[tri.part]!;
-		const a0 = tri.alpha!;
-		let n = norm(cross(sub(tri.b, tri.a), sub(tri.c, tri.a)));
-		if (dot(n, EYE) < 0) n = [-n[0], -n[1], -n[2]];
-		const [ks, sharp] = shine[info.material] ?? [0.1, 20];
-		const facing = Math.max(0, dot(n, LIGHT));
-		const sky = (n[1] + 1) / 2;
-		const base = [(tri.color >> 16) & 255, (tri.color >> 8) & 255, tri.color & 255];
-		const col = [0, 1, 2].map((k) =>
-			Math.min(
-				255,
-				base[k]! * (GROUND[k]! + (SKY[k]! - GROUND[k]!) * sky + SUN[k]! * facing) +
-					255 * ks * Math.max(0, dot(n, HALF)) ** sharp,
-			),
-		);
-		const q = P[i]!.map(
-			(p) => [((p[0] - minX) * scale + PAD) * SS, ((p[1] - minY) * scale + PAD) * SS, p[2]] as Vec,
-		);
-		const [a, b, c] = q as [Vec, Vec, Vec];
-		const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-		if (Math.abs(area) < 1e-9) continue;
-		const x0 = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0]))),
-			x1 = Math.min(W - 1, Math.ceil(Math.max(a[0], b[0], c[0])));
-		const y0 = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1]))),
-			y1 = Math.min(H - 1, Math.ceil(Math.max(a[1], b[1], c[1])));
-		for (let y = y0; y <= y1; y++)
-			for (let x = x0; x <= x1; x++) {
-				const px = x + 0.5,
-					py = y + 0.5;
-				const w0 = ((b[0] - px) * (c[1] - py) - (b[1] - py) * (c[0] - px)) / area;
-				const w1 = ((c[0] - px) * (a[1] - py) - (c[1] - py) * (a[0] - px)) / area;
-				const w2 = 1 - w0 - w1;
-				if (w0 < -1e-6 || w1 < -1e-6 || w2 < -1e-6) continue;
-				const z = w0 * a[2] + w1 * b[2] + w2 * c[2];
-				const at = y * W + x;
-				if (z <= depth[at]! + 1e-3) continue;
-				for (let k = 0; k < 3; k++) final[at * 3 + k] = final[at * 3 + k]! * (1 - a0) + col[k]! * a0;
-			}
-	}
+	hot(() => {
+		for (const i of glass) {
+			const tri = tris[i]!;
+			const info = partInfo[tri.part]!;
+			const a0 = tri.alpha!;
+			let n = norm(cross(sub(tri.b, tri.a), sub(tri.c, tri.a)));
+			if (dot(n, EYE) < 0) n = [-n[0], -n[1], -n[2]];
+			const [ks, sharp] = shine[info.material] ?? [0.1, 20];
+			const facing = Math.max(0, dot(n, LIGHT));
+			const sky = (n[1] + 1) / 2;
+			const base = [(tri.color >> 16) & 255, (tri.color >> 8) & 255, tri.color & 255];
+			const col = [0, 1, 2].map((k) =>
+				Math.min(
+					255,
+					base[k]! * (GROUND[k]! + (SKY[k]! - GROUND[k]!) * sky + SUN[k]! * facing) +
+						255 * ks * Math.max(0, dot(n, HALF)) ** sharp,
+				),
+			);
+			const q = P[i]!.map(
+				(p) => [((p[0] - minX) * scale + PAD) * SS, ((p[1] - minY) * scale + PAD) * SS, p[2]] as Vec,
+			);
+			const [a, b, c] = q as [Vec, Vec, Vec];
+			const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+			if (Math.abs(area) < 1e-9) continue;
+			const x0 = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0]))),
+				x1 = Math.min(W - 1, Math.ceil(Math.max(a[0], b[0], c[0])));
+			const y0 = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1]))),
+				y1 = Math.min(H - 1, Math.ceil(Math.max(a[1], b[1], c[1])));
+			for (let y = y0; y <= y1; y++)
+				for (let x = x0; x <= x1; x++) {
+					const px = x + 0.5,
+						py = y + 0.5;
+					const w0 = ((b[0] - px) * (c[1] - py) - (b[1] - py) * (c[0] - px)) / area;
+					const w1 = ((c[0] - px) * (a[1] - py) - (c[1] - py) * (a[0] - px)) / area;
+					const w2 = 1 - w0 - w1;
+					if (w0 < -1e-6 || w1 < -1e-6 || w2 < -1e-6) continue;
+					const z = w0 * a[2] + w1 * b[2] + w2 * c[2];
+					const at = y * W + x;
+					if (z <= depth[at]! + 1e-3) continue;
+					for (let k = 0; k < 3; k++) final[at * 3 + k] = final[at * 3 + k]! * (1 - a0) + col[k]! * a0;
+				}
+		}
+	});
 
 	const out = new Uint8Array(width * height * 4);
-	for (let y = 0; y < height; y++)
-		for (let x = 0; x < width; x++) {
-			const sum = [0, 0, 0];
-			for (let dy = 0; dy < SS; dy++)
-				for (let dx = 0; dx < SS; dx++) {
-					const at = (y * SS + dy) * W + x * SS + dx;
-					for (let c = 0; c < 3; c++) sum[c]! += final[at * 3 + c]!;
-				}
-			const o = (y * width + x) * 4;
-			out[o] = sum[0]! / (SS * SS);
-			out[o + 1] = sum[1]! / (SS * SS);
-			out[o + 2] = sum[2]! / (SS * SS);
-			out[o + 3] = 255;
-		}
+	hot(() => {
+		for (let y = 0; y < height; y++)
+			for (let x = 0; x < width; x++) {
+				const sum = [0, 0, 0];
+				for (let dy = 0; dy < SS; dy++)
+					for (let dx = 0; dx < SS; dx++) {
+						const at = (y * SS + dy) * W + x * SS + dx;
+						for (let c = 0; c < 3; c++) sum[c]! += final[at * 3 + c]!;
+					}
+				const o = (y * width + x) * 4;
+				out[o] = sum[0]! / (SS * SS);
+				out[o + 1] = sum[1]! / (SS * SS);
+				out[o + 2] = sum[2]! / (SS * SS);
+				out[o + 3] = 255;
+			}
+	});
 
 	return { png: Image.encodePng(out, width, height), stats: { blocks: stats.blocks, unknown: [...stats.missing] } };
 }
