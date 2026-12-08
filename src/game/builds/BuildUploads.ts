@@ -1,6 +1,6 @@
 import { gunzipSync } from "node:zlib";
 import { Config } from "@/Config.ts";
-import { type BuildsUpload, parseBuildsUpload, type UploadedPlot } from "@/game/builds/BuildRender.ts";
+import { type BuildsUpload, parseBuildsUpload, type UploadedPlot } from "@/game/builds/BuildsUpload.ts";
 
 // blocks are too large for a Kafka topic or an ack's response string, so the answering server POSTs them to
 // `/ack/<id>/builds` as `part` 1…`of`, keeping each request under Roblox's size limit

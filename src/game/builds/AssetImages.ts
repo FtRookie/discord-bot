@@ -1,7 +1,8 @@
 // a thumbnail of an Image asset is the image itself, fit to the size asked for; a render samples about a pixel per
 // stud, so 150×150 is plenty
 
-import type { SaveBlock, Texture, UploadedPlot } from "@/game/builds/BuildRender.ts";
+import type { Texture } from "@/game/builds/BuildRender.ts";
+import type { SaveBlock, UploadedPlot } from "@/game/builds/BuildsUpload.ts";
 import { Image } from "@/util/Image.ts";
 
 const TEXTURE_BLOCK_DEFAULT = "8508980527"; // TextureBlock.ts assetid's config

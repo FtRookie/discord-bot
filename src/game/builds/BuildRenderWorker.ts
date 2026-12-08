@@ -1,6 +1,7 @@
 // a render takes seconds of CPU, which on the main thread would stall the gateway heartbeat and every command
 
-import { type RenderStats, renderPlots, type Texture, type UploadedPlot } from "@/game/builds/BuildRender.ts";
+import { type RenderStats, renderPlots, type Texture } from "@/game/builds/BuildRender.ts";
+import type { UploadedPlot } from "@/game/builds/BuildsUpload.ts";
 
 declare const self: Worker;
 

@@ -5,11 +5,13 @@ import { type Page, type PageBody, paginate } from "@/discord/Paginate.ts";
 import { Perms } from "@/discord/Permissions.ts";
 import { type CommandAck, targetedVerdict } from "@/game/Acks.ts";
 import { assetImages } from "@/game/builds/AssetImages.ts";
-import type { UploadedPlot } from "@/game/builds/BuildRender.ts";
 import type { RenderReply, RenderRequest } from "@/game/builds/BuildRenderWorker.ts";
+import type { UploadedPlot } from "@/game/builds/BuildsUpload.ts";
 import { dropBuilds, expectBuilds, heldBuilds, type ServerBuilds, waitBuilds } from "@/game/builds/BuildUploads.ts";
+import { readSavedSlot, SAVE_VERSION_AS_LOADED } from "@/game/builds/SavedSlots.ts";
 import { createCommand, publishAndCollect } from "@/game/GameCommands.ts";
 import { lookupNames, resolveUser } from "@/game/RobloxUsers.ts";
+import { UserError } from "@/util/Errors.ts";
 
 export const Builds = new Command({
 	name: "builds",
@@ -22,11 +24,25 @@ export const Builds = new Command({
 			string: { description: "JobId of one server (from /servers). Omit for every server", maxLength: 64 },
 		},
 		player: userOption({ description: "Only this player's plot (username or UserID)", required: false }),
+		index: {
+			integer: {
+				description: "Render the player's save slot of this number (Slot 1 = 1) instead of what is loaded",
+				min: 1,
+				max: 1000,
+			},
+		},
 	},
 	async execute(interaction) {
 		const target = interaction.options.getString("target") ?? undefined;
 		const playerInput = interaction.options.getString("player");
 		const player = playerInput ? await resolveUser(playerInput) : undefined;
+		const index = interaction.options.getInteger("index");
+
+		if (index !== null) {
+			if (!player) throw new UserError("Give a player to read the save slot of.");
+			await savedSlot(interaction, player, index);
+			return;
+		}
 
 		// acked like any command; the blocks are too big for an ack, so they arrive as a separate upload
 		const command = createCommand("builds", player ? { userId: player.id } : undefined, target);
@@ -101,6 +117,27 @@ export const Builds = new Command({
 		await paginate(interaction, pages);
 	},
 });
+
+// one slot, read from the backend directly: no server needs to be up
+async function savedSlot(
+	interaction: Parameters<typeof Builds.execute>[0],
+	player: { id: number; name: string },
+	slot: number,
+): Promise<void> {
+	const heading = `__${player.name}__ · **Saved Slot ${slot}**`;
+	const saved = await readSavedSlot(player.id, slot - 1);
+	const plot = saved?.upload.plots[0];
+	if (!saved || !plot) {
+		await interaction.editReply({ content: `${heading}\nNothing saved.`, allowedMentions: { parse: [] } });
+		return;
+	}
+	const text =
+		saved.version < SAVE_VERSION_AS_LOADED
+			? `${heading}\n-# Saved by an old game version (v${saved.version}): a few blocks may look as they did then.`
+			: heading;
+	const names = new Map([[player.id, player.name]]);
+	await paginate(interaction, [renderQueue()(plotText(text, plot, { ...saved.upload, missing: 0 }, names), plot)]);
+}
 
 // for a player on no server: a server that answered reads their saves from the save store
 async function savedBuilds(

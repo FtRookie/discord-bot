@@ -114,6 +114,14 @@ export async function sendToPost(client: Client, forumId: string, jobId: string,
 	).run(forumId, jobId, thread.id);
 }
 
+/** The feed post a thread is, if it is one */
+export const postByThread = (threadId: string) =>
+	(db.query(`SELECT forumId, jobId, closed FROM kafka_posts WHERE threadId = ?`).get(threadId) as {
+		forumId: string;
+		jobId: string;
+		closed: number;
+	} | null) ?? undefined;
+
 /** The forums holding an open post for the server */
 export const forumsWithPost = (jobId: string) =>
 	(

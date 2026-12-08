@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { blockList } from "@/command/commands/moderation/Builds.ts";
-import type { SaveBlock } from "@/game/builds/BuildRender.ts";
+import type { SaveBlock } from "@/game/builds/BuildsUpload.ts";
 
 const blocks = (id: string, n: number): SaveBlock[] =>
 	Array.from({ length: n }, () => ({ id, loc: [0, 0, 0, [0, 0, 0]] }));

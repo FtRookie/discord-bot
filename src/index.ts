@@ -12,6 +12,7 @@ import { startReminders } from "@/discord/Reminders.ts";
 import { startVoiceRooms } from "@/discord/VoiceRooms.ts";
 import { startAccountLinks } from "@/game/AccountLinks.ts";
 import { startKafkaAcks } from "@/game/Acks.ts";
+import { relayChat } from "@/game/FeedChat.ts";
 import { startGameAlerts } from "@/game/GameAlerts.ts";
 import { startGameChannel } from "@/game/GameChannel.ts";
 import { startKafkaFeeds } from "@/game/KafkaFeeds.ts";
@@ -79,6 +80,7 @@ client.on(Events.GuildCreate, async (guild) => {
 
 client.on(Events.InteractionCreate, runCommand);
 client.on(Events.MessageCreate, respondToMessage);
+client.on(Events.MessageCreate, relayChat);
 
 // an unhandled rejection would otherwise exit the process
 process.on("unhandledRejection", (reason) => console.error("Unhandled promise rejection:", reason));
