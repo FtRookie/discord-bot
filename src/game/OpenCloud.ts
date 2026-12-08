@@ -94,6 +94,15 @@ export function updateRestriction(userId: number, gameJoinRestriction: GameJoinR
 	});
 }
 
+/** One page of everyone ever restricted in the universe, lifted bans included */
+export function listRestrictions(
+	pageToken?: string,
+): Promise<{ userRestrictions?: UserRestriction[]; nextPageToken?: string }> {
+	const params = new URLSearchParams({ maxPageSize: "100" });
+	if (pageToken) params.set("pageToken", pageToken);
+	return cloudFetch(`${restrictionsUrl}?${params}`);
+}
+
 export function listBanLogs(userId?: number): Promise<{ logs?: BanLogEntry[] }> {
 	const params = new URLSearchParams({ maxPageSize: "10" });
 	if (userId !== undefined) params.set("filter", `user == 'users/${userId}'`);

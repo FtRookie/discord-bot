@@ -66,6 +66,20 @@ export function historyStart(): number | undefined {
 	return (db.query(`SELECT MIN(at) AS at FROM join_leave`).get() as { at: number | null }).at ?? undefined;
 }
 
+/** The player's oldest join or leave on record */
+export function firstSeen(userId: number): number | undefined {
+	return (
+		(db.query(`SELECT MIN(at) AS at FROM join_leave WHERE userId = ?`).get(userId) as { at: number | null }).at ??
+		undefined
+	);
+}
+
+/** Everyone with a join or leave since `from` */
+export function playersSince(from: number): number[] {
+	const rows = db.query(`SELECT DISTINCT userId FROM join_leave WHERE at >= ?`).all(from) as { userId: number }[];
+	return rows.map((r) => r.userId);
+}
+
 export function sessionsOf(userId: number, from: number, now = Date.now()): Session[] {
 	const rows = db
 		.query(`SELECT at, joined, jobId, minutes FROM join_leave WHERE userId = ? AND at >= ? ORDER BY at`)

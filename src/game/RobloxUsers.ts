@@ -38,14 +38,32 @@ export async function resolveUser(input: string): Promise<RobloxUser> {
 
 /** Names are cosmetic; on lookup failure fall back to raw IDs. */
 export async function lookupNames(ids: number[]): Promise<Map<number, string>> {
-	if (ids.length === 0) return new Map();
-	try {
-		const { data } = await usersFetch<{ data: RobloxUser[] }>("https://users.roblox.com/v1/users", {
-			userIds: ids,
-			excludeBannedUsers: false,
-		});
-		return new Map(data.map((u) => [u.id, u.name]));
-	} catch {
-		return new Map();
-	}
+	const users = await lookupUsers(ids);
+	return new Map([...users].map(([id, user]) => [id, user.name]));
+}
+
+const USERS_PER_CALL = 100;
+
+/** Accounts by ID; a chunk that fails is left out, so the map may come back short */
+export async function lookupUsers(ids: number[]): Promise<Map<number, RobloxUser>> {
+	const chunks: number[][] = [];
+	for (let i = 0; i < ids.length; i += USERS_PER_CALL) chunks.push(ids.slice(i, i + USERS_PER_CALL));
+	const pages = await Promise.all(
+		chunks.map((userIds) =>
+			usersFetch<{ data: RobloxUser[] }>("https://users.roblox.com/v1/users", {
+				userIds,
+				excludeBannedUsers: false,
+			}).catch(() => ({ data: [] })),
+		),
+	);
+	return new Map(pages.flatMap((page) => page.data.map((u) => [u.id, u] as const)));
+}
+
+/** When the account was made, or undefined if Roblox can't say right now */
+export async function accountCreated(id: number): Promise<number | undefined> {
+	const user = await usersFetch<{ created?: string }>(`https://users.roblox.com/v1/users/${id}`).catch(
+		() => undefined,
+	);
+	const at = Date.parse(user?.created ?? "");
+	return Number.isNaN(at) ? undefined : at;
 }

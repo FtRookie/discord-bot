@@ -4,6 +4,7 @@ import { Ban } from "@/command/commands/moderation/Ban.ts";
 import { Banlog } from "@/command/commands/moderation/Banlog.ts";
 import { Blocks } from "@/command/commands/moderation/Blocks.ts";
 import { Builds } from "@/command/commands/moderation/Builds.ts";
+import { Detect } from "@/command/commands/moderation/Detect.ts";
 import { JoinHistory } from "@/command/commands/moderation/JoinHistory.ts";
 import { KafkaCommand } from "@/command/commands/moderation/KafkaCommand.ts";
 import { Kick } from "@/command/commands/moderation/Kick.ts";
@@ -32,6 +33,7 @@ export const Commands = [
 	Smite,
 	Unban,
 	Banlog,
+	Detect,
 	Render,
 	Pixerialize,
 	Lookup,

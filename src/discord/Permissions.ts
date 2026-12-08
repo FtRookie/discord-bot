@@ -4,7 +4,7 @@ import type { Guild, Role } from "discord.js";
 export const Perms = {
 	None: 0,
 	Unlimited: 1 << 0, // exempt from rate limits (/render, /pixerialize, /lookup)
-	Moderate: 1 << 1, // /ban /kick /unban /banlog /honeypot
+	Moderate: 1 << 1, // /ban /kick /unban /banlog /detect /honeypot
 	Announce: 1 << 2, // /announce
 	Configure: 1 << 3, // /reaction, /reply
 	Inspect: 1 << 4, // /servers, /players, /builds
