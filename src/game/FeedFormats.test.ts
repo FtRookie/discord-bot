@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { ANNOUNCEMENT, chatLine, feedEmbed, imageIdOf, userIdsOf } from "@/game/FeedFormats.ts";
+import { ANNOUNCEMENT, chatLine, feedEmbed, galleryPost, imageIdOf, userIdsOf } from "@/game/FeedFormats.ts";
 import type { KafkaEnvelope } from "@/game/Kafka.ts";
 
 const envelope = (topic: string, data: unknown): KafkaEnvelope => ({
@@ -20,6 +20,19 @@ describe("kafka feed layouts", () => {
 			"[RBXTeamBlue] **alice**: \\*\\*go\\*\\*",
 		);
 		expect(line({ userId: 2, channel: "RBXGeneral" })).toBe("**2**: *text hidden by Roblox*");
+	});
+
+	test("a gallery post is titled by the report's topic or the survey's stars, and tagged by device and rating", () => {
+		const bug = { userId: 1, topic: "Wings\nfall off", body: "they do", device: "Touch" };
+		expect(galleryPost(envelope("game.bug_report", bug))).toEqual({ title: "Wings fall off", tags: ["Touch"] });
+		const survey = { rating: 4, text: "fun  game", device: "Desktop", placeVersion: 1 };
+		expect(galleryPost(envelope("game.survey", survey))).toEqual({
+			title: "★★★★☆ fun game",
+			tags: ["Desktop", "4★"],
+		});
+		const silent = galleryPost(envelope("game.survey", { rating: 1, device: "Gamepad", placeVersion: 1 }));
+		expect(silent.title).toBe("★☆☆☆☆ (no comment)");
+		expect(galleryPost(envelope("game.bug_report", { ...bug, topic: "x".repeat(300) })).title.length).toBe(100);
 	});
 
 	test("an announcement is a chat line of its own, markdown escaped", () => {

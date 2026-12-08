@@ -331,6 +331,23 @@ function jsonEmbed(envelope: KafkaEnvelope): EmbedBuilder {
 }
 
 /** One message as an embed laid out for its topic; an unknown topic or an unexpected payload shows as JSON */
+const POST_TITLE = 100; // Discord's cap on a thread name
+
+/** A gallery post's title and tags for one message: what it is about, the device and any star rating */
+export function galleryPost(envelope: KafkaEnvelope): { title: string; tags: string[] } {
+	const d = (envelope.data ?? {}) as Data;
+	const tags = [typeof d.device === "string" && d.device, typeof d.rating === "number" && `${d.rating}★`].filter(
+		(tag): tag is string => typeof tag === "string",
+	);
+	const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
+	let title: string;
+	if (envelope.topic === "game.bug_report" && typeof d.topic === "string") title = oneLine(d.topic);
+	else if (envelope.topic === "game.survey" && typeof d.rating === "number")
+		title = `${"★".repeat(d.rating)}${"☆".repeat(5 - d.rating)} ${typeof d.text === "string" ? oneLine(d.text) : "(no comment)"}`;
+	else title = feedEmbed(envelope).data.title ?? envelope.topic;
+	return { title: clip(title || envelope.topic, POST_TITLE), tags };
+}
+
 export function feedEmbed(
 	envelope: KafkaEnvelope,
 	lookups: FeedLookups = { names: new Map(), images: new Map() },

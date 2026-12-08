@@ -5,7 +5,6 @@ import {
 	ForumLayoutType,
 	type MessageCreateOptions,
 	SortOrderType,
-	type TextChannel,
 	ThreadAutoArchiveDuration,
 } from "discord.js";
 import { serverKind } from "@/game/Acks.ts";
@@ -14,6 +13,9 @@ import { db } from "@/util/Database.ts";
 
 db.run(`
 	CREATE TABLE IF NOT EXISTS kafka_forums (
+		channelId TEXT PRIMARY KEY
+	);
+	CREATE TABLE IF NOT EXISTS kafka_galleries (
 		channelId TEXT PRIMARY KEY
 	);
 	CREATE TABLE IF NOT EXISTS kafka_posts (
@@ -33,35 +35,57 @@ const forums = new Set(
 	(db.query(`SELECT channelId FROM kafka_forums`).all() as { channelId: string }[]).map((r) => r.channelId),
 );
 
+const galleries = new Set(
+	(db.query(`SELECT channelId FROM kafka_galleries`).all() as { channelId: string }[]).map((r) => r.channelId),
+);
+
 export const isForum = (channelId: string) => forums.has(channelId);
 
-/** Lists the forum's posts by latest activity, and routes its feed per server from now on */
+export const isGallery = (channelId: string) => galleries.has(channelId);
+
+/**
+ * A gallery-layout forum gets a post per message from now on; any other forum is set to list its posts by latest
+ * activity, and gets a post per server. A forum whose layout changed takes its new shape when subscribed again
+ */
 export async function adoptForum(forum: ForumChannel): Promise<void> {
-	await forum.edit({ defaultForumLayout: ForumLayoutType.ListView, defaultSortOrder: SortOrderType.LatestActivity });
-	markForum(forum.id);
+	const gallery = forum.defaultForumLayout === ForumLayoutType.GalleryView;
+	if (!gallery)
+		await forum.edit({
+			defaultForumLayout: ForumLayoutType.ListView,
+			defaultSortOrder: SortOrderType.LatestActivity,
+		});
+	const [into, from, table, other] = gallery
+		? [galleries, forums, "kafka_galleries", "kafka_forums"]
+		: [forums, galleries, "kafka_forums", "kafka_galleries"];
+	db.query(`DELETE FROM ${other} WHERE channelId = ?`).run(forum.id);
+	db.query(`INSERT OR IGNORE INTO ${table} (channelId) VALUES (?)`).run(forum.id);
+	from.delete(forum.id);
+	into.add(forum.id);
 }
 
-function markForum(channelId: string): void {
-	db.query(`INSERT OR IGNORE INTO kafka_forums (channelId) VALUES (?)`).run(channelId);
-	forums.add(channelId);
-}
+const MAX_TAGS = 20; // Discord's cap on a forum's tags; a post takes at most 5
 
-/** A list-layout forum copying the text channel's name, place and permissions; the text channel is left as it is */
-export async function forumFrom(channel: TextChannel): Promise<ForumChannel> {
-	const forum = await channel.guild.channels.create({
-		name: channel.name,
-		type: ChannelType.GuildForum,
-		parent: channel.parentId,
-		position: channel.position,
-		permissionOverwrites: [...channel.permissionOverwrites.cache.values()],
-		topic: channel.topic ?? undefined,
-		nsfw: channel.nsfw,
-		defaultForumLayout: ForumLayoutType.ListView,
-		defaultSortOrder: SortOrderType.LatestActivity,
-		reason: "Kafka feed forum, one post per game server",
+/** Opens a post of its own for one message, tagged, adding to the forum any tag it doesn't have yet */
+export async function openGalleryPost(
+	client: Client,
+	forumId: string,
+	post: { title: string; tags: string[] },
+	payload: MessageCreateOptions,
+): Promise<void> {
+	const forum = await client.channels.fetch(forumId);
+	if (forum?.type !== ChannelType.GuildForum) throw new Error("not a forum channel");
+	const missing = post.tags.filter((name) => !forum.availableTags.some((tag) => tag.name === name));
+	const tagged =
+		missing.length > 0 && forum.availableTags.length + missing.length <= MAX_TAGS
+			? await forum.setAvailableTags([...forum.availableTags, ...missing.map((name) => ({ name }))])
+			: forum;
+	const appliedTags = post.tags.flatMap((name) => tagged.availableTags.find((tag) => tag.name === name)?.id ?? []);
+	await tagged.threads.create({
+		name: post.title,
+		autoArchiveDuration: ThreadAutoArchiveDuration.OneWeek,
+		appliedTags: appliedTags.slice(0, 5),
+		message: payload,
 	});
-	markForum(forum.id);
-	return forum;
 }
 
 const postOf = (forumId: string, jobId: string) =>

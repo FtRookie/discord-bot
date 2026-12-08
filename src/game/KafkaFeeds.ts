@@ -1,7 +1,15 @@
-import type { Client, EmbedBuilder, ForumChannel, TextChannel } from "discord.js";
+import type { Client, EmbedBuilder } from "discord.js";
 import { clip } from "@/discord/Log.ts";
-import { ANNOUNCEMENT, chatLine, type FeedLookups, feedEmbed, imageIdOf, userIdsOf } from "@/game/FeedFormats.ts";
-import { closePost, forumFrom, forumsWithPost, isForum, sendToPost } from "@/game/FeedForums.ts";
+import {
+	ANNOUNCEMENT,
+	chatLine,
+	type FeedLookups,
+	feedEmbed,
+	galleryPost,
+	imageIdOf,
+	userIdsOf,
+} from "@/game/FeedFormats.ts";
+import { closePost, forumsWithPost, isForum, isGallery, openGalleryPost, sendToPost } from "@/game/FeedForums.ts";
 import { checkPayload } from "@/game/FeedSchemas.ts";
 import { type KafkaEnvelope, kafkaSubscribe } from "@/game/Kafka.ts";
 import { lookupNames } from "@/game/RobloxUsers.ts";
@@ -155,14 +163,6 @@ export function subscribeFeed(channelId: string, topic: string): boolean {
 	return added.changes > 0;
 }
 
-/** Recreates a text channel as a list forum with one post per server, and moves its feeds there */
-export async function feedForumFrom(channel: TextChannel): Promise<ForumChannel> {
-	const forum = await forumFrom(channel);
-	db.query(`UPDATE kafka_feeds SET channelId = ? WHERE channelId = ?`).run(forum.id, channel.id);
-	follow(LIFECYCLE);
-	return forum;
-}
-
 /** False if the channel didn't have it */
 export function unsubscribeFeed(channelId: string, topic: string): boolean {
 	return db.query(`DELETE FROM kafka_feeds WHERE channelId = ? AND topic = ?`).run(channelId, topic).changes > 0;
@@ -217,6 +217,20 @@ async function flush(queue: Queue): Promise<void> {
 	};
 	const lines = queue.dropped > 0 ? [`-# ${queue.dropped} earlier message(s) skipped, too many to post`] : [];
 	queue.dropped = 0;
+
+	if (isGallery(channelId)) {
+		const envelope = queue.envelopes.shift() as KafkaEnvelope;
+		if (!client) return;
+		const payload = {
+			content: lines.join("\n") || undefined,
+			embeds: [feedEmbed(envelope, lookups)],
+			allowedMentions: { parse: [] },
+		};
+		await openGalleryPost(client, channelId, galleryPost(envelope), payload).catch((err) =>
+			console.error(`[kafka feed] opening a post in ${channelId} failed:`, err),
+		);
+		return;
+	}
 
 	// a run of chat is one message of lines; anything else, up to the next chat, a message of embeds
 	const embeds: EmbedBuilder[] = [];
