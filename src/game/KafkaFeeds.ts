@@ -1,6 +1,9 @@
-import { type Client, EmbedBuilder } from "discord.js";
-import { clip, LogColor } from "@/discord/Log.ts";
+import type { Client, EmbedBuilder } from "discord.js";
+import { clip } from "@/discord/Log.ts";
+import { chatLine, type FeedLookups, feedEmbed, imageIdOf, userIdsOf } from "@/game/FeedFormats.ts";
+import { checkPayload } from "@/game/FeedSchemas.ts";
 import { type KafkaEnvelope, kafkaSubscribe } from "@/game/Kafka.ts";
+import { lookupNames } from "@/game/RobloxUsers.ts";
 import { db } from "@/util/Database.ts";
 
 db.run(`
@@ -40,22 +43,21 @@ export const FEED_TOPICS = [
 	"game.publish",
 ] as const;
 
-const COLORS: Record<string, number> = {
-	"game.player_ban": LogColor.Ban,
-	"game.player_kick": LogColor.Remove,
-	"game.player_unban": LogColor.Lift,
-	"game.player_report": LogColor.Warning,
-	"game.anticheat": LogColor.Alert,
-	"game.malformed_remote": LogColor.Alert,
-	"game.error": LogColor.Failed,
-};
 const FLUSH_MS = 2_000; // Discord allows about 5 messages per 5 s per channel
 const MAX_QUEUED = 200;
-const ZERO_WIDTH_SPACE = String.fromCharCode(0x200b);
 const MESSAGE_EMBED_CHARS = 6_000; // Discord's cap across all embeds of one message
+const MESSAGE_CHARS = 2_000;
+const CHAT_LINES = 40;
+const CHAT = "game.chat";
+const NAME_TTL_MS = 60 * 60_000;
+const THUMBNAILS = "https://thumbnails.roblox.com/v1/assets";
+const MAX_THUMBNAILS = 500;
 
 let client: Client | undefined;
+const names = new Map<number, { name: string; at: number }>();
+const thumbnails = new Map<string, string | null>();
 const subscribed = new Set<string>();
+const halted = new Map<string, string>();
 const queues = new Map<string, { envelopes: KafkaEnvelope[]; dropped: number }>();
 
 const channelsFor = (topic: string) =>
@@ -63,7 +65,30 @@ const channelsFor = (topic: string) =>
 		(r) => r.channelId,
 	);
 
-function enqueue(envelope: KafkaEnvelope): void {
+/** Why a topic's feed stopped, if it has; cleared only by a restart, which is how an updated schema arrives */
+export const haltedReason = (topic: string): string | undefined => halted.get(topic);
+
+async function halt(topic: string, reason: string): Promise<void> {
+	halted.set(topic, reason);
+	console.error(`[kafka feed] halted ${topic}: ${reason}`);
+	const notice =
+		`**\`${topic}\` feed halted** — a message no longer matches the bot's schema for it (\`${clip(reason, 300)}\`). ` +
+		"Nothing more is posted until the bot is updated to the new format.";
+	for (const channelId of channelsFor(topic)) {
+		const channel = await client?.channels.fetch(channelId).catch(() => null);
+		if (channel?.isSendable())
+			await channel.send({ content: notice, allowedMentions: { parse: [] } }).catch(() => {});
+	}
+}
+
+function enqueue(raw: KafkaEnvelope): void {
+	if (halted.has(raw.topic)) return;
+	const checked = checkPayload(raw.topic, raw.data);
+	if (!checked.ok) {
+		void halt(raw.topic, checked.reason);
+		return;
+	}
+	const envelope = { ...raw, data: checked.data };
 	for (const channelId of channelsFor(envelope.topic)) {
 		const queue = queues.get(channelId) ?? { envelopes: [], dropped: 0 };
 		queues.set(channelId, queue);
@@ -92,47 +117,85 @@ export function subscribeFeed(channelId: string, topic: string): boolean {
 export function unsubscribeFeed(channelId: string, topic: string): boolean {
 	return db.query(`DELETE FROM kafka_feeds WHERE channelId = ? AND topic = ?`).run(channelId, topic).changes > 0;
 }
+async function namesOf(ids: number[]): Promise<Map<number, string>> {
+	const now = Date.now();
+	const stale = [...new Set(ids)].filter((id) => (names.get(id)?.at ?? 0) < now - NAME_TTL_MS);
+	for (const [id, name] of await lookupNames(stale)) names.set(id, { name, at: now });
+	return new Map(
+		ids.flatMap((id): [number, string][] => {
+			const entry = names.get(id);
+			return entry ? [[id, entry.name]] : [];
+		}),
+	);
+}
 
-/** One message as an embed: its payload as indented JSON, the sending server and when it happened */
-export function feedEmbed(envelope: KafkaEnvelope): EmbedBuilder {
-	// a zero-width space between backticks, so no ``` inside the payload can close the code block
-	const json = JSON.stringify(envelope.data ?? null, null, 2).replace(/`(?=`)/g, `\`${ZERO_WIDTH_SPACE}`);
-	const embed = new EmbedBuilder()
-		.setColor(COLORS[envelope.topic] ?? LogColor.Info)
-		.setTitle(envelope.topic)
-		.setDescription(`\`\`\`json\n${clip(json, 4000)}\n\`\`\``)
-		.setTimestamp(envelope.at);
-	if (envelope.server) embed.setFooter({ text: `${envelope.server.jobId} · v${envelope.server.placeVersion}` });
-	return embed;
+// a moderated or non-image asset has no thumbnail; a failed lookup is not remembered
+async function thumbnailsOf(ids: string[]): Promise<Map<string, string>> {
+	const missing = [...new Set(ids)].filter((id) => !thumbnails.has(id));
+	if (missing.length > 0) {
+		const query = new URLSearchParams({ assetIds: missing.join(","), size: "420x420", format: "Png" });
+		const res = await fetch(`${THUMBNAILS}?${query}`, { signal: AbortSignal.timeout(10_000) }).catch(() => null);
+		const body = res?.ok
+			? ((await res.json()) as { data: { targetId: number; state: string; imageUrl?: string }[] })
+			: undefined;
+		for (const { targetId, state, imageUrl } of body?.data ?? []) {
+			if (state === "Pending") continue;
+			thumbnails.set(String(targetId), state === "Completed" && imageUrl ? imageUrl : null);
+			if (thumbnails.size > MAX_THUMBNAILS) thumbnails.delete(thumbnails.keys().next().value as string);
+		}
+	}
+	const found = new Map<string, string>();
+	for (const id of ids) {
+		const url = thumbnails.get(id);
+		if (url) found.set(id, url);
+	}
+	return found;
 }
 
 const embedChars = (embed: EmbedBuilder) =>
-	(embed.data.title?.length ?? 0) + (embed.data.description?.length ?? 0) + (embed.data.footer?.text.length ?? 0);
+	(embed.data.title?.length ?? 0) +
+	(embed.data.description?.length ?? 0) +
+	(embed.data.footer?.text.length ?? 0) +
+	(embed.data.author?.name.length ?? 0);
 
 async function flush(channelId: string, queue: { envelopes: KafkaEnvelope[]; dropped: number }): Promise<void> {
-	const embeds: EmbedBuilder[] = [];
-	let chars = 0;
-	while (embeds.length < 10 && queue.envelopes[0]) {
-		const embed = feedEmbed(queue.envelopes[0]);
-		if (embeds.length > 0 && chars + embedChars(embed) > MESSAGE_EMBED_CHARS) break;
-		chars += embedChars(embed);
-		embeds.push(embed);
-		queue.envelopes.shift();
-	}
-	const dropped = queue.dropped;
+	const next = queue.envelopes.slice(0, CHAT_LINES);
+	const lookups: FeedLookups = {
+		names: await namesOf(next.flatMap(userIdsOf)),
+		images: await thumbnailsOf(next.flatMap((e) => imageIdOf(e) ?? [])),
+	};
+	const lines = queue.dropped > 0 ? [`-# ${queue.dropped} earlier message(s) skipped, too many to post`] : [];
 	queue.dropped = 0;
+
+	// a run of chat is one message of lines; anything else, up to the next chat, a message of embeds
+	const embeds: EmbedBuilder[] = [];
+	if (queue.envelopes[0]?.topic === CHAT) {
+		let chars = lines.join("\n").length;
+		while (queue.envelopes[0]?.topic === CHAT && lines.length < CHAT_LINES) {
+			const line = chatLine(queue.envelopes[0], lookups);
+			if (chars + line.length + 1 > MESSAGE_CHARS) break;
+			chars += line.length + 1;
+			lines.push(line);
+			queue.envelopes.shift();
+		}
+	} else {
+		let chars = 0;
+		while (embeds.length < 10 && queue.envelopes[0] && queue.envelopes[0].topic !== CHAT) {
+			const embed = feedEmbed(queue.envelopes[0], lookups);
+			if (embeds.length > 0 && chars + embedChars(embed) > MESSAGE_EMBED_CHARS) break;
+			chars += embedChars(embed);
+			embeds.push(embed);
+			queue.envelopes.shift();
+		}
+	}
 
 	const channel = await client?.channels.fetch(channelId).catch(() => null);
 	if (!channel?.isSendable()) {
-		console.error(`[kafka feed] ${channelId} is gone or not sendable; dropping ${embeds.length} message(s)`);
+		console.error(`[kafka feed] ${channelId} is gone or not sendable; dropping what was due`);
 		return;
 	}
 	await channel
-		.send({
-			content: dropped > 0 ? `-# ${dropped} earlier message(s) skipped, too many to post` : undefined,
-			embeds,
-			allowedMentions: { parse: [] },
-		})
+		.send({ content: lines.join("\n") || undefined, embeds, allowedMentions: { parse: [] } })
 		.catch((err) => console.error(`[kafka feed] posting to ${channelId} failed:`, err));
 }
 

@@ -254,7 +254,7 @@ publish poll re-seeds on boot, so it would never be re-detected.
 | `src/game/GameChannel.ts` | Elysia server: `POST /ack/:id` (token guard, schema), `/ack/:id/builds`, `GET /commands` catch-up |
 | `src/game/GameCommands.ts` | Command envelope (incl. `targetJobId`), id minting, the delivery log, `createCommand` / `publishCommand` (MessagingService, plus `bot.command` when `KAFKA_TOKEN` is set) |
 | `src/game/Kafka.ts` | Kafka client calls: `kafkaPublish`, `kafkaSubscribe` (WebSocket, reconnect, read-back of what arrived while it was down), `kafkaRead` (one page) |
-| `src/game/KafkaFeeds.ts` | `/kafka subscribe`: channel ↔ topic pairs in the `kafka_feeds` table; each message posted as an embed, batched per channel every 2 s (10 embeds, 6,000 characters), at most 200 queued |
+| `src/game/KafkaFeeds.ts` | `/kafka subscribe`: channel ↔ topic pairs in the `kafka_feeds` table; each message posted as an embed laid out for its topic (`FeedFormats.ts`, JSON for anything else), with player names and image thumbnails looked up per batch, batched per channel every 2 s (10 embeds, 6,000 characters), at most 200 queued |
 | `src/game/PlayerSessions.ts` | Kafka `game.join_leave` → the `join_leave` table, caught up page by page on start (30 days the first time); sessions paired from joins and leaves for `/joinhistory` |
 | `src/command/commands/moderation/Servers.ts` | `/servers` → `ping` probe, reporting confirmed-live and peer-attested separately |
 | `src/command/commands/moderation/Announce.ts` | `/announce` → `announce` command; `duration`→`ttl`, optional `target` jobId, broadcast vs targeted reply |

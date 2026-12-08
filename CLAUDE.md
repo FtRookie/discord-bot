@@ -64,6 +64,11 @@ is not a citation.
   - It runs on a worker (`BuildRenderWorker.ts`).
   - Main-thread code takes only `import type` from it.
   - A helper both sides need goes in a separate module such as `AssetImages.ts`.
+- **`game/FeedSchemas.ts` is a hand copy of `oe-bun-kafka-client`'s `Topics.ts`.**
+  - A `/kafka` feed stops for good, until a deploy, on the first message that doesn't match its copy.
+  - Fields the copy doesn't name are only dropped, so a new optional field is safe.
+  - A changed field, a new required field or a new enum value halts the feed. Update the copy in the same change
+    as the client.
 - **Never name a SQLite column after a keyword.** A quoted `"trigger"` silently degrades to a string literal.
 - **Fetch user-supplied URLs only through `warpFetch` (`util/Warp.ts`).**
   - It goes out through the local WARP proxy, which refuses loopback and private addresses.
