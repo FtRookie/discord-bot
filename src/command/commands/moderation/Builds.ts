@@ -27,8 +27,9 @@ export const Builds = new Command({
 		player: userOption({ description: "Only this player's plot (username or UserID)", required: false }),
 		index: {
 			integer: {
-				description: "Render the player's save slot of this number (Slot 1 = 1) instead of what is loaded",
-				min: 1,
+				description:
+					"Render the player's save slot of this number, as the game numbers it, instead of what is loaded",
+				min: 0,
 				max: 1000,
 			},
 		},
@@ -126,7 +127,7 @@ async function savedSlot(
 	slot: number,
 ): Promise<void> {
 	const heading = `__${player.name}__ · **Saved Slot ${slot}**`;
-	const saved = await readSavedSlot(player.id, slot - 1);
+	const saved = await readSavedSlot(player.id, slot);
 	const plot = saved?.upload.plots[0];
 	if (!saved || !plot) {
 		await interaction.editReply({ content: `${heading}\nNothing saved.`, allowedMentions: { parse: [] } });
