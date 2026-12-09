@@ -30,6 +30,26 @@ export function unwrapSave(raw: unknown): Save | undefined {
 	return undefined;
 }
 
+export type SlotSummary = { index: number; name: string; blocks: number };
+
+/** Every save slot the backend holds for a player, by the game's index; empty for a player with none */
+export async function readSlotList(userId: number): Promise<SlotSummary[]> {
+	const res = await fetch(`${Config.backend.baseUrl}/player/${userId}`, {
+		signal: AbortSignal.timeout(Config.backend.timeoutMs),
+	}).catch((err: unknown) => {
+		throw new UserError(`Could not reach the database: ${err instanceof Error ? err.message : err}`);
+	});
+	const body = (await res.json().catch(() => undefined)) as
+		| { err_type?: string; data?: { slots?: Partial<SlotSummary>[] } }
+		| undefined;
+	if (body?.err_type === "NOT_FOUND" || res.status === 404) return [];
+	if (!res.ok || body === undefined) throw new UserError(`The database responded ${res.status} for that player.`);
+	return (body.data?.slots ?? [])
+		.filter((s): s is SlotSummary => typeof s.index === "number")
+		.map((s) => ({ index: s.index, name: typeof s.name === "string" ? s.name : "", blocks: Number(s.blocks) || 0 }))
+		.sort((a, b) => a.index - b.index);
+}
+
 /**
  * A save slot straight from the backend, in the shape a live /builds upload has; undefined when nothing is saved
  * there. `index` is the game's own: Slot 1 is 0. The "Last run" slot lives only in Roblox's datastore, not here

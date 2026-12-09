@@ -11,6 +11,7 @@ import { Kick } from "@/command/commands/moderation/Kick.ts";
 import { LogCommand } from "@/command/commands/moderation/LogCommand.ts";
 import { Players } from "@/command/commands/moderation/Players.ts";
 import { Servers } from "@/command/commands/moderation/Servers.ts";
+import { SlotsOf } from "@/command/commands/moderation/SlotsOf.ts";
 import { Smite } from "@/command/commands/moderation/Smite.ts";
 import { Storage } from "@/command/commands/moderation/Storage.ts";
 import { Unban } from "@/command/commands/moderation/Unban.ts";
@@ -42,6 +43,7 @@ export const Commands = [
 	Servers,
 	Players,
 	Builds,
+	SlotsOf,
 	JoinHistory,
 	Blocks,
 	Storage,
