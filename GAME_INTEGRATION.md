@@ -96,7 +96,9 @@ These commands exist today, all issued from this repo (plus `grantAchievement`, 
 
 `say` (`@chat text` in a server's Kafka forum post, staff only) shows `[name]: text` in that server's chat. Like
 `/announce`, the bot screens both for blocked words and the game shows them without Roblox's filter, which needs
-the author on that server. `Success` answers with the line as shown, cut to 32 and 200 characters.
+the author on that server. `Success` answers with the line as shown, cut to 32 and 200 characters. A server that answers `Unsupported` or `Fail`
+(a version from before `say`, or from before it dropped the filter) is sent `announce` with `[name]: text` and
+`display: "chat"` and `ttl: 0` instead, targeted at it alone: `/announce` to that server, in chat, not replayed.
 
 `builds` (`/builds`) asks for a picture of what is built. Roblox cannot render on a server, so the server
 answers `Success` like any command (over Kafka and `/ack`), then POSTs its blocks, gzipped, to

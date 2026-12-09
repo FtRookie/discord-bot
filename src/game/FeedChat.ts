@@ -20,6 +20,7 @@ export async function relayChat(message: Message): Promise<void> {
 		if (!can(message.author.id, Perms.Announce)) throw new UserError("Only staff who can /announce can use @chat.");
 		if (post.closed) throw new UserError("That server has shut down.");
 		const text = message.content.slice(prefix[0].length).trim();
+		if (!text) throw new UserError("Nothing to say: write the message after @chat.");
 		if (text.length > 200) throw new UserError("Keep it to 200 characters, Roblox chat's limit.");
 		const hit = screen(text);
 		if (hit) throw blockedWord(hit, "your message");
@@ -27,10 +28,12 @@ export async function relayChat(message: Message): Promise<void> {
 		const nameHit = screen(name);
 		if (nameHit) throw blockedWord(nameHit, "your display name");
 
-		const acks = await publishAndCollect(createCommand("say", { name, text }, post.jobId));
-		const verdict = targetedVerdict(acks);
-		if (verdict.kind === "unconfirmed")
-			throw new UserError("Not confirmed: that server is likely on a game version from before @chat.");
+		const verdict = targetedVerdict(await publishAndCollect(createCommand("say", { name, text }, post.jobId)));
+		// a server without say answers Unsupported; one from before say dropped its filter fails on it or on userId
+		if (verdict.kind === "unconfirmed" || (verdict.kind === "acted" && verdict.outcome === "Fail")) {
+			await announceInstead(message, post.jobId, `[${name}]: ${text}`);
+			return;
+		}
 		if (verdict.kind !== "acted") throw new UserError("The server didn't answer; it may have shut down.");
 		if (verdict.outcome !== "Success")
 			throw new UserError(`Not shown: ${verdict.ack.response ?? "unknown error"}.`);
@@ -43,6 +46,17 @@ export async function relayChat(message: Message): Promise<void> {
 		await message.react("❌").catch(() => {});
 		await reply(message, err instanceof UserError ? err.message : "Couldn't send that to the server.");
 	}
+}
+
+// shown in that server's chat as a server announcement, `[SERVER]: [name]: text`, and not replayed to late joiners
+async function announceInstead(message: Message, jobId: string, line: string): Promise<void> {
+	const verdict = targetedVerdict(
+		await publishAndCollect(createCommand("announce", { text: line, display: "chat", ttl: 0 }, jobId)),
+	);
+	if (verdict.kind !== "acted") throw new UserError("The server didn't answer; it may have shut down.");
+	if (verdict.outcome !== "Success") throw new UserError(`Not shown: ${verdict.ack.response ?? "unknown error"}.`);
+	await message.react("✅");
+	await reply(message, "-# This server's game version can't @chat, so it went out as an announcement instead.");
 }
 
 const reply = (message: Message, content: string) =>
