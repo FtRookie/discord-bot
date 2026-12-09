@@ -1,6 +1,5 @@
 import type { Message } from "discord.js";
 import { can, Perms } from "@/discord/Permissions.ts";
-import { linksByDiscord } from "@/game/AccountLinks.ts";
 import { targetedVerdict } from "@/game/Acks.ts";
 import { postByThread } from "@/game/FeedForums.ts";
 import { createCommand, publishAndCollect } from "@/game/GameCommands.ts";
@@ -24,12 +23,11 @@ export async function relayChat(message: Message): Promise<void> {
 		if (text.length > 200) throw new UserError("Keep it to 200 characters, Roblox chat's limit.");
 		const hit = screen(text);
 		if (hit) throw blockedWord(hit, "your message");
-		// the game filters it as chat written by this Roblox account, so one has to be linked
-		const link = linksByDiscord(message.author.id)[0];
-		if (!link) throw new UserError("Link your Roblox account with /verify first: the game's chat filter needs it.");
-
 		const name = message.member?.displayName ?? message.author.displayName;
-		const acks = await publishAndCollect(createCommand("say", { name, text, userId: link.robloxId }, post.jobId));
+		const nameHit = screen(name);
+		if (nameHit) throw blockedWord(nameHit, "your display name");
+
+		const acks = await publishAndCollect(createCommand("say", { name, text }, post.jobId));
 		const verdict = targetedVerdict(acks);
 		if (verdict.kind === "unconfirmed")
 			throw new UserError("Not confirmed: that server is likely on a game version from before @chat.");

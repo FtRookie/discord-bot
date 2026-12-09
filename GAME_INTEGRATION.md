@@ -86,7 +86,7 @@ These commands exist today, all issued from this repo (plus `grantAchievement`, 
 ```jsonc
 { "id": "<uuid>", "name": "restart",       "issuedAt": 1784850639123, "args": { "ttl": 60, "text": "…" } }
 { "id": "<uuid>", "name": "announce",      "issuedAt": 1784850639123, "args": { "text": "…", "display": "both", "ttl": 60 } }
-{ "id": "<uuid>", "name": "say",           "issuedAt": 1784850639123, "args": { "name": "…", "text": "…", "userId": 123 }, "targetJobId": "…" }
+{ "id": "<uuid>", "name": "say",           "issuedAt": 1784850639123, "args": { "name": "…", "text": "…" }, "targetJobId": "…" }
 { "id": "<uuid>", "name": "ping",          "issuedAt": 1784850639123 }
 { "id": "<uuid>", "name": "kick",          "issuedAt": 1784850639123, "args": { "userId": 123, "reason": "…" } }
 { "id": "<uuid>", "name": "refreshPlayer", "issuedAt": 1784850639123, "args": { "userId": 123 } }
@@ -94,9 +94,9 @@ These commands exist today, all issued from this repo (plus `grantAchievement`, 
 { "id": "<uuid>", "name": "savedBuilds",   "issuedAt": 1784850639123, "args": { "userId": 123 }, "targetJobId": "…" }
 ```
 
-`say` (`@chat text` in a server's Kafka forum post, staff only) shows `[name]: text` in that server's chat. The
-game filters both as public chat written by `userId`, the sender's account linked with `/verify`, and shows nothing
-if the filter fails (`Fail`, with the error). `Success` answers with the line as shown, filtered.
+`say` (`@chat text` in a server's Kafka forum post, staff only) shows `[name]: text` in that server's chat. Like
+`/announce`, the bot screens both for blocked words and the game shows them without Roblox's filter, which needs
+the author on that server. `Success` answers with the line as shown, cut to 32 and 200 characters.
 
 `builds` (`/builds`) asks for a picture of what is built. Roblox cannot render on a server, so the server
 answers `Success` like any command (over Kafka and `/ack`), then POSTs its blocks, gzipped, to
