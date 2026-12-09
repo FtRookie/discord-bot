@@ -27,9 +27,8 @@ export const Builds = new Command({
 		index: {
 			integer: {
 				description:
-					"Render the player's save slot of this number, as the game numbers it, instead of what is loaded",
-				min: 0,
-				max: 1000,
+					"Render the player's save slot of this index, as the game numbers it (-1 last run, -2 last exit)",
+				min: -2,
 			},
 		},
 	},
