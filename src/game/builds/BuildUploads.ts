@@ -83,21 +83,28 @@ export function recordBuilds(
 	return { status: 204 };
 }
 
+// the game fills posts in order, so a plot spanning posts ends one and opens the next; a player's saved slots are
+// separate plots with one owner, and games before slot names survived the split send them unnamed
+const continues = (last: UploadedPlot | undefined, plot: UploadedPlot) =>
+	last !== undefined &&
+	last.ownerId === plot.ownerId &&
+	last.slot === plot.slot &&
+	last.origin.every((v, i) => v === plot.origin[i]);
+
 function merge(received: Received): ServerBuilds {
-	// a player's saved slots are separate plots with one owner
-	const plots = new Map<string, UploadedPlot>();
+	const plots: UploadedPlot[] = [];
 	let truncated = 0;
-	for (const [, post] of [...received.parts].sort(([a], [b]) => a - b)) {
+	let previous = 0;
+	for (const [part, post] of [...received.parts].sort(([a], [b]) => a - b)) {
 		truncated += post.truncated;
-		for (const plot of post.plots) {
-			const key = `${plot.ownerId}/${plot.slot ?? ""}`;
-			const seen = plots.get(key);
-			if (seen)
-				seen.blocks.push(...plot.blocks); // a plot can span several posts
-			else plots.set(key, { ...plot, blocks: [...plot.blocks] });
+		for (const [i, plot] of post.plots.entries()) {
+			const last = plots.at(-1);
+			if (i === 0 && part === previous + 1 && last && continues(last, plot)) last.blocks.push(...plot.blocks);
+			else plots.push({ ...plot, blocks: [...plot.blocks] });
 		}
+		previous = part;
 	}
-	return { plots: [...plots.values()], truncated, missing: received.of - received.parts.size };
+	return { plots, truncated, missing: received.of - received.parts.size };
 }
 
 export async function waitBuilds(id: string, jobIds: string[], timeoutMs: number): Promise<Map<string, ServerBuilds>> {

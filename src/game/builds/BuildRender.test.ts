@@ -96,6 +96,16 @@ describe("builds uploads", () => {
 		dropBuilds("split");
 	});
 
+	test("one owner's plots in one post stay apart, named or not, so two saved slots never add up", async () => {
+		const slot = (x: number) => ({ ownerId: 1, origin: origin(0), blocks: [block(x)] });
+		const body = new TextEncoder().encode(JSON.stringify({ plots: [slot(0), slot(2)], truncated: 0 }));
+		expectBuilds("slots");
+		expect(recordBuilds("slots", "a", 1, 1, body, null).status).toBe(204);
+		const merged = (await waitBuilds("slots", ["a"], 50)).get("a");
+		expect(merged?.plots.map((p) => p.blocks.length)).toEqual([1, 1]);
+		dropBuilds("slots");
+	});
+
 	test("once servers are chosen, only their uploads are kept or taken", async () => {
 		const body = new TextEncoder().encode(JSON.stringify(upload([block(0)])));
 		expectBuilds("chosen");

@@ -106,8 +106,9 @@ answers `Success` like any command (over Kafka and `/ack`), then POSTs its block
 plot's BuildingArea pivot as `CFrame:GetComponents()`, and each block is a save's block
 (`BlocksSerializer.objectToJson`) cut to `id`, `loc`, `scl`, `col`, `mat` and `config.color` (a texture block's
 `assetid`, `stretch`, `transparency` and `singleFace` too), at most 20,000 per server. The blocks go 1,500 to a post so no request nears the 1024 KB at which Roblox is reported to refuse a
-body (DevForum, for `PostAsync`; the docs give no figure); a plot spread over posts is named in each, and the bot
-joins them back by `ownerId`. That half skips Kafka because topics are schema-checked with 2000-character
+body (DevForum, for `PostAsync`; the docs give no figure); a plot spread over posts is named in each, with every
+field it has, so it ends one post and opens the next. The bot joins only that: a post's first plot onto the
+previous post's last, when `ownerId`, `slot` and `origin` all match. That half skips Kafka because topics are schema-checked with 2000-character
 strings, far short of a build. With `userId`, only that player's plot is sent, and a server without it answers
 `Nothing`. The bot waits up to `builds.uploadWaitMs` past the acknowledgement window for every post of each
 server that said yes. Each player's plot is a page of its own, rendered when it is first shown or is next
@@ -117,8 +118,9 @@ API (`AssetImages.ts`).
 When `/builds` names a player and every server that answered says `Nothing`, the bot sends `savedBuilds`
 (`args: { userId }`) to one of those servers. It answers `Success` and uploads the same way, with one plot per
 saved slot: "Last exit" and "Last run", each carrying `slot` (its name) and an identity `origin`. A slot with
-no blocks carries `error` instead: `"empty"`, or why the save store could not be read. The bot joins posts by
-`ownerId` and `slot`, and shows each slot as a page.
+no blocks carries `error` instead: `"empty"`, or why the save store could not be read. The bot shows each slot
+as a page. Game builds before the split kept every field sent `slot` and `error` in no post, so the bot shows
+their slots unnamed.
 
 #### Build pictures: the baked assets
 
