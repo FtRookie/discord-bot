@@ -1,6 +1,6 @@
 import { Config } from "@/Config.ts";
 import { LogColor, logEvent } from "@/discord/Log.ts";
-import { kindLines } from "@/game/builds/BlockKinds.ts";
+import { kindCounts, kindLines } from "@/game/builds/BlockKinds.ts";
 import { renderPlot } from "@/game/builds/RenderPlot.ts";
 import { type KafkaEnvelope, kafkaSubscribe } from "@/game/Kafka.ts";
 import { findLagMachines, type LagMachine } from "@/game/LagMachines.ts";
@@ -300,6 +300,20 @@ async function postLagMachine(jobId: string, server: string, machine: LagMachine
 
 const scanning = new Set<string>();
 
+const MAX_POSTED = 500;
+// server and owner → the build's block counts when last posted, so a server that struggles again reposts only a changed build
+const posted = new Map<string, string>();
+
+function isNewBuild(jobId: string, machine: LagMachine): boolean {
+	const key = `${jobId}:${machine.plot.ownerId}`;
+	const counts = kindCounts(machine.plot.blocks).join(";");
+	if (posted.get(key) === counts) return false;
+	posted.delete(key);
+	posted.set(key, counts);
+	if (posted.size > MAX_POSTED) posted.delete(posted.keys().next().value as string);
+	return true;
+}
+
 // a server that starts struggling has its builds scored, once at a time; private and solo servers lag nobody else
 async function checkLagMachines(stats: ServerStats, ping: (key: string) => string | undefined): Promise<void> {
 	const { jobId, players } = stats;
@@ -308,7 +322,7 @@ async function checkLagMachines(stats: ServerStats, ping: (key: string) => strin
 	try {
 		const { kind, machines } = await findLagMachines(jobId);
 		const server = ` [${kind ?? "kind unknown"}, ${players} players]`;
-		for (const machine of machines)
+		for (const machine of machines.filter((m) => isNewBuild(jobId, m)))
 			await postLagMachine(jobId, server, machine, ping(`lagmachine:${jobId}:${machine.plot.ownerId}`));
 	} catch (err) {
 		console.error(`[alerts] scanning ${jobId} for lag machines failed:`, err);
