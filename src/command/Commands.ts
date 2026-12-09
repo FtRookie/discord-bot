@@ -14,6 +14,7 @@ import { Servers } from "@/command/commands/moderation/Servers.ts";
 import { Smite } from "@/command/commands/moderation/Smite.ts";
 import { Storage } from "@/command/commands/moderation/Storage.ts";
 import { Unban } from "@/command/commands/moderation/Unban.ts";
+import { VerifyMember } from "@/command/commands/moderation/VerifyMember.ts";
 import { PhraseResponse } from "@/command/commands/PhraseResponse.ts";
 import { Reaction } from "@/command/commands/Reaction.ts";
 import { Reply } from "@/command/commands/Reply.ts";
@@ -45,6 +46,7 @@ export const Commands = [
 	Blocks,
 	Storage,
 	Verify,
+	VerifyMember,
 	LogCommand,
 	KafkaCommand,
 ] satisfies Command[];

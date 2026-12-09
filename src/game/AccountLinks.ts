@@ -71,10 +71,10 @@ export function redeemCode(code: string, discordId: string): number | undefined 
 }
 
 /** Throws a UserError, and links nothing, when the Discord account already has MAX_LINKS others */
-function linkAccount(discordId: string, robloxId: number): void {
+export function linkAccount(discordId: string, robloxId: number): void {
 	const others = linksByDiscord(discordId).filter((link) => link.robloxId !== robloxId);
 	if (others.length >= MAX_LINKS) {
-		throw new UserError(`You already have ${MAX_LINKS} Roblox accounts linked, the most allowed.`);
+		throw new UserError(`That Discord account already has ${MAX_LINKS} Roblox accounts linked, the most allowed.`);
 	}
 	db.query(
 		`INSERT INTO roblox_links (robloxId, discordId, linkedAt) VALUES (?, ?, ?)

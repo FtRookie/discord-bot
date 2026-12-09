@@ -1,8 +1,8 @@
 import { InteractionContextType } from "discord.js";
 import { Command } from "@/command/Command.ts";
-import { ensureRole, Perms, VERIFIED_ROLE } from "@/discord/Permissions.ts";
+import { Perms } from "@/discord/Permissions.ts";
 import { linksByDiscord, MAX_LINKS, normalizeCode, redeemCode } from "@/game/AccountLinks.ts";
-import { grantAchievement, grantAtLeast, LUA_BLOCK_ID, refreshPlayer } from "@/game/Grants.ts";
+import { rewardLink } from "@/game/LinkRewards.ts";
 import { lookupNames } from "@/game/RobloxUsers.ts";
 import { UserError } from "@/util/Errors.ts";
 
@@ -28,19 +28,13 @@ export const Verify = new Command({
 			throw new UserError("That code is unknown or expired. Type /verify in game chat for a new one.");
 		}
 
-		await grantAtLeast(robloxId, LUA_BLOCK_ID, 1).catch((err: unknown) => {
-			if (!(err instanceof UserError)) throw err;
-			throw new UserError(
-				`Your account is linked, but the Lua Circuit could not be granted: ${err.message}\n` +
-					"Type /verify in game chat for a new code to try again.",
-			);
-		});
-		await refreshPlayer(robloxId);
-		await grantAchievement(robloxId, "VERIFIED");
-
-		const role = await ensureRole(guild, VERIFIED_ROLE);
-		const member = await guild.members.fetch(interaction.user.id).catch(() => null);
-		if (role && member) await member.roles.add(role.id).catch(() => {});
+		await rewardLink(
+			guild,
+			interaction.user.id,
+			robloxId,
+			"Your account is linked, but the Lua Circuit could not be granted",
+			"\nType /verify in game chat for a new code to try again.",
+		);
 
 		const name = (await lookupNames([robloxId]).catch(() => undefined))?.get(robloxId);
 		const count = linksByDiscord(interaction.user.id).length;
