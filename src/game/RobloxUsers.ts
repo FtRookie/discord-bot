@@ -46,17 +46,29 @@ const USERS_PER_CALL = 100;
 
 /** Accounts by ID; a chunk that fails is left out, so the map may come back short */
 export async function lookupUsers(ids: number[]): Promise<Map<number, RobloxUser>> {
-	const chunks: number[][] = [];
-	for (let i = 0; i < ids.length; i += USERS_PER_CALL) chunks.push(ids.slice(i, i + USERS_PER_CALL));
-	const pages = await Promise.all(
-		chunks.map((userIds) =>
-			usersFetch<{ data: RobloxUser[] }>("https://users.roblox.com/v1/users", {
+	const users = new Map<number, RobloxUser>();
+	for (let i = 0; i < ids.length; i += USERS_PER_CALL)
+		for (const user of await usersChunk(ids.slice(i, i + USERS_PER_CALL))) users.set(user.id, user);
+	return users;
+}
+
+const THROTTLED_RETRIES = 8;
+const THROTTLED_WAIT_MS = 1_000; // measured: the batch endpoint allows about one call per 0.8 s and sends no Retry-After
+
+// one chunk at a time and waited out on a 429: sent in parallel, 21 of 24 chunks were refused
+async function usersChunk(userIds: number[]): Promise<RobloxUser[]> {
+	for (let attempt = 0; ; attempt++) {
+		try {
+			const page = await usersFetch<{ data: RobloxUser[] }>("https://users.roblox.com/v1/users", {
 				userIds,
 				excludeBannedUsers: false,
-			}).catch(() => ({ data: [] })),
-		),
-	);
-	return new Map(pages.flatMap((page) => page.data.map((u) => [u.id, u] as const)));
+			});
+			return page.data;
+		} catch (err) {
+			if (!(err instanceof HttpError && err.status === 429) || attempt >= THROTTLED_RETRIES) return [];
+			await Bun.sleep(THROTTLED_WAIT_MS * (attempt + 1));
+		}
+	}
 }
 
 /** When the account was made, or undefined if Roblox can't say right now */
