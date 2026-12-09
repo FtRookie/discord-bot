@@ -4,11 +4,10 @@ import { Command, userOption } from "@/command/Command.ts";
 import { type Page, type PageBody, paginate } from "@/discord/Paginate.ts";
 import { Perms } from "@/discord/Permissions.ts";
 import { type CommandAck, targetedVerdict } from "@/game/Acks.ts";
-import { assetImages } from "@/game/builds/AssetImages.ts";
 import { kindCounts, kindLines } from "@/game/builds/BlockKinds.ts";
-import type { RenderReply, RenderRequest } from "@/game/builds/BuildRenderWorker.ts";
 import type { UploadedPlot } from "@/game/builds/BuildsUpload.ts";
 import { dropBuilds, expectBuilds, heldBuilds, type ServerBuilds, waitBuilds } from "@/game/builds/BuildUploads.ts";
+import { renderPlot } from "@/game/builds/RenderPlot.ts";
 import { readSavedSlot, SAVE_VERSION_AS_LOADED } from "@/game/builds/SavedSlots.ts";
 import { createCommand, publishAndCollect } from "@/game/GameCommands.ts";
 import { lookupNames, resolveUser } from "@/game/RobloxUsers.ts";
@@ -238,8 +237,7 @@ async function picture(
 	plot: UploadedPlot,
 	signal: AbortSignal,
 ): Promise<PageBody> {
-	const images = await assetImages([plot], signal);
-	const reply = await renderOffThread({ plots: [plot], images }, signal);
+	const reply = await renderPlot(plot, signal);
 	if ("error" in reply) return { content: `${text}\nCould not render: ${reply.error}`.slice(0, 2000), embeds };
 
 	const unknown =
@@ -249,30 +247,6 @@ async function picture(
 		embeds,
 		files: [new AttachmentBuilder(Buffer.from(reply.png), { name: "build.png" })],
 	};
-}
-
-function renderOffThread(request: RenderRequest, signal: AbortSignal): Promise<RenderReply> {
-	return new Promise((resolve, reject) => {
-		if (signal.aborted) {
-			reject(signal.reason);
-			return;
-		}
-
-		const worker = new Worker(new URL("../../../game/builds/BuildRenderWorker.ts", import.meta.url).href);
-		const onAbort = () => {
-			worker.terminate();
-			reject(signal.reason);
-		};
-		signal.addEventListener("abort", onAbort, { once: true });
-		const finish = (reply: RenderReply) => {
-			signal.removeEventListener("abort", onAbort);
-			worker.terminate();
-			resolve(reply);
-		};
-		worker.onmessage = (event: MessageEvent<RenderReply>) => finish(event.data);
-		worker.onerror = (event) => finish({ error: event.message });
-		worker.postMessage(request);
-	});
 }
 
 // why no server sent a picture

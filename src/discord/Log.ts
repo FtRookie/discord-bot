@@ -1,5 +1,6 @@
 import {
 	ActionRowBuilder,
+	AttachmentBuilder,
 	ButtonBuilder,
 	ButtonStyle,
 	type Client,
@@ -66,6 +67,7 @@ export async function log(
 	embed: EmbedBuilder,
 	components: ActionRowBuilder<ButtonBuilder>[] = [],
 	ping?: string,
+	files: AttachmentBuilder[] = [],
 ): Promise<void> {
 	if (!channelId || !client) return;
 	try {
@@ -75,6 +77,7 @@ export async function log(
 			content: ping ? `<@${ping}>` : undefined,
 			embeds: [embed],
 			components,
+			files,
 			allowedMentions: { parse: [], users: ping ? [ping] : [] },
 		});
 	} catch (err) {
@@ -98,16 +101,20 @@ export function startLog(c: Client): void {
 	});
 }
 
-/** Logs an event with no message behind it; `detail` becomes its own paragraph, `ping` is as in log(). */
+/** Logs an event with no message behind it; `detail` becomes its own paragraph, `ping` is as in log(), `png` its image. */
 export async function logEvent(
 	title: string,
 	color: number,
 	lines: string[],
 	detail?: string,
 	ping?: string,
+	png?: Uint8Array,
 ): Promise<void> {
 	const parts = [...lines];
 	if (detail) parts.push("", clip(detail, 1500), "");
 	parts.push(`**At** ${when(Date.now())}`);
-	await log(new EmbedBuilder().setColor(color).setTitle(title).setDescription(parts.join("\n")), [], ping);
+	const embed = new EmbedBuilder().setColor(color).setTitle(title).setDescription(parts.join("\n"));
+	if (!png) return log(embed, [], ping);
+	embed.setImage("attachment://event.png");
+	await log(embed, [], ping, [new AttachmentBuilder(Buffer.from(png), { name: "event.png" })]);
 }

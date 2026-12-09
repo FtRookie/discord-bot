@@ -1,6 +1,7 @@
 import { Config } from "@/Config.ts";
 import { LogColor, logEvent } from "@/discord/Log.ts";
 import { kindLines } from "@/game/builds/BlockKinds.ts";
+import { renderPlot } from "@/game/builds/RenderPlot.ts";
 import { type KafkaEnvelope, kafkaSubscribe } from "@/game/Kafka.ts";
 import { findLagMachines, type LagMachine } from "@/game/LagMachines.ts";
 import { lookupNames } from "@/game/RobloxUsers.ts";
@@ -188,7 +189,7 @@ const ASSET_URL = "https://create.roblox.com/store/asset/";
 
 const playerLine = async (userId: number) => {
 	const name = (await lookupNames([userId])).get(userId) ?? "unknown";
-	return `**Player:** __${name}__ (${userId})`;
+	return `**Player:** __${name}__ (\`${userId}\`)`;
 };
 
 async function postLoud(alert: LoudAlert): Promise<void> {
@@ -272,13 +273,19 @@ async function postAnticheat(alert: AnticheatAlert, ping?: string): Promise<void
 	);
 }
 
-async function postLagMachine(jobId: string, machine: LagMachine, ping?: string): Promise<void> {
+const RENDER_TIMEOUT_MS = 60_000;
+
+async function postLagMachine(jobId: string, server: string, machine: LagMachine, ping?: string): Promise<void> {
 	const { plot, score, count, kind, kinds } = machine;
+	const render = await renderPlot(plot, AbortSignal.timeout(RENDER_TIMEOUT_MS)).catch((err: unknown) => ({
+		error: String(err),
+	}));
+	if ("error" in render) console.error(`[alerts] rendering a lag machine on ${jobId} failed: ${render.error}`);
 	await logEvent(
 		"Potential lag machine",
 		LogColor.Alert,
 		[
-			`Potential lag machine in \`${jobId}\` consisting of:`,
+			`Potential lag machine in \`${jobId}\`${server} consisting of:`,
 			await playerLine(plot.ownerId),
 			"```",
 			...kindLines(plot.blocks, 1500),
@@ -287,18 +294,22 @@ async function postLagMachine(jobId: string, machine: LagMachine, ping?: string)
 		],
 		undefined,
 		ping,
+		"png" in render ? render.png : undefined,
 	);
 }
 
 const scanning = new Set<string>();
 
-// a server that starts struggling has its builds scored, once at a time
-async function checkLagMachines(jobId: string, ping: (key: string) => string | undefined): Promise<void> {
-	if (scanning.has(jobId)) return;
+// a server that starts struggling has its builds scored, once at a time; private and solo servers lag nobody else
+async function checkLagMachines(stats: ServerStats, ping: (key: string) => string | undefined): Promise<void> {
+	const { jobId, players } = stats;
+	if (players === undefined || players < 2 || scanning.has(jobId)) return;
 	scanning.add(jobId);
 	try {
-		for (const machine of await findLagMachines(jobId))
-			await postLagMachine(jobId, machine, ping(`lagmachine:${jobId}:${machine.plot.ownerId}`));
+		const { kind, machines } = await findLagMachines(jobId);
+		const server = ` [${kind ?? "kind unknown"}, ${players} players]`;
+		for (const machine of machines)
+			await postLagMachine(jobId, server, machine, ping(`lagmachine:${jobId}:${machine.plot.ownerId}`));
 	} catch (err) {
 		console.error(`[alerts] scanning ${jobId} for lag machines failed:`, err);
 	} finally {
@@ -358,7 +369,7 @@ export function startGameAlerts(): void {
 		if (transition) {
 			const notify = transition === "escalate" ? ping(`performance:${stats.jobId}`) : undefined;
 			void postPerformance(stats, transition, problems, notify);
-			if (transition === "start") void checkLagMachines(stats.jobId, ping);
+			if (transition === "start") void checkLagMachines(stats, ping);
 		}
 	});
 }

@@ -1,6 +1,6 @@
 import { type KafkaEnvelope, kafkaSubscribe } from "@/game/Kafka.ts";
 
-type ServerKind = "public" | "private" | "reserved";
+export type ServerKind = "public" | "private" | "reserved";
 
 // Refused: condition unmet, incl. partial success; Fail: bad argument or error; Nothing: declined or already run;
 // Unsupported: not understood, usually a parity mismatch
