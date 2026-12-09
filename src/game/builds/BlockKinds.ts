@@ -7,8 +7,35 @@ export function kindCounts(blocks: Pick<SaveBlock, "id">[]): [string, number][] 
 	return [...counts].sort(([a, x], [b, y]) => y - x || a.localeCompare(b));
 }
 
-/** One kind a line with its count right-aligned, ending in `+N more` once the next line would pass `maxChars` */
+// the plane the tutorial has every player build, as a save holds it
+const TUTORIAL_PLANE: Record<string, number> = {
+	wing1x1: 7,
+	servomotorblock: 6,
+	oldwheel: 3,
+	bearingshaft: 2,
+	block: 2,
+	wedge1x1: 2,
+	wedgewing1x1: 2,
+	flightcontroller: 1,
+	smallhingeblock: 1,
+	smallrocketengine: 1,
+	vehicleseat: 1,
+};
+
+/** Exactly the tutorial's plane, block for block by kind */
+export function isTutorialPlane(blocks: Pick<SaveBlock, "id">[]): boolean {
+	const entries = kindCounts(blocks);
+	return (
+		entries.length === Object.keys(TUTORIAL_PLANE).length && entries.every(([id, n]) => TUTORIAL_PLANE[id] === n)
+	);
+}
+
+/**
+ * One kind a line with its count right-aligned, ending in `+N more` once the next line would pass `maxChars`; the
+ * tutorial's plane is named instead
+ */
 export function kindLines(blocks: Pick<SaveBlock, "id">[], maxChars: number): string[] {
+	if (isTutorialPlane(blocks)) return ["Tutorial plane"];
 	const entries = kindCounts(blocks);
 	const width = String(entries[0]?.[1] ?? 0).length;
 	const lines: string[] = [];
