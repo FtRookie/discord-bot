@@ -142,7 +142,8 @@ export function compare(account: Profile, banned: Profile, historyFrom?: number)
 			clues.push({ weight: WEIGHT.afterBan, text: `first seen in game ${span(after)} after the ban` });
 	}
 
-	const switched = handoffs(account.sessions, banned.sessions, Config.detect.handoffMs);
+	// with thousands of players, accounts on at the same hours cross within minutes by chance
+	const switched = clues.length > 0 ? handoffs(account.sessions, banned.sessions, Config.detect.handoffMs) : 0;
 	if (switched > 0)
 		clues.push({
 			weight: Math.min(switched * WEIGHT.handoff, WEIGHT.maxHandoff),
@@ -179,6 +180,7 @@ export async function detectAlts(accounts: RobloxUser[], banned: BannedUser[]): 
 	const suspects: Suspect[] = [];
 	for (const [i, user] of accounts.entries()) {
 		if (i % 50 === 49) await new Promise((resolve) => setImmediate(resolve)); // lets Discord and Kafka in mid-scan
+		if (Config.detect.trusted.includes(user.id)) continue;
 		const mine = stored(user);
 		for (const theirs of bannedProfiles) {
 			if (theirs.user.id === user.id) continue;

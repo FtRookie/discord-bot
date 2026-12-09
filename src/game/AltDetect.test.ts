@@ -39,4 +39,10 @@ describe("alt detection", () => {
 		const stranger = profile(user(3, "Planes4Life"), { sessions: [at(500, 600)], firstSeen: 0 });
 		expect(compare(stranger, banned)).toEqual([]);
 	});
+
+	test("handoffs alone tie nothing: they only back up another clue", () => {
+		const banned = profile(user(1, "JonathenPork"), { sessions: [at(0, 60), at(120, 180), at(240, 300)] });
+		const regular = profile(user(2, "Weeponing"), { sessions: [at(62, 118), at(182, 238), at(302, 360)] });
+		expect(compare(regular, banned)).toEqual([]);
+	});
 });

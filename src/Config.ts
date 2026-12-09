@@ -168,6 +168,7 @@ export const Config = {
 		handoffMs: 5 * 60 * 1000, // one account leaving and the other joining this close together is a handoff
 		afterBanMs: 3 * 24 * 60 * 60 * 1000, // first seen this soon after a ban counts as showing up after it
 		youngAccountDays: 30,
+		trusted: [238427763] as number[], // Roblox accounts /detect never suspects: FtRookie
 	},
 	// Cloudflare WARP in local-proxy mode (`warp-cli mode proxy`), so an IP-grabber link logs a Cloudflare address
 	warp: {
