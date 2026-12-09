@@ -6,6 +6,7 @@ import {
 	chatLine,
 	type FeedLookups,
 	feedEmbed,
+	GALLERY_TAGS,
 	galleryPost,
 	imageIdOf,
 	userIdsOf,
@@ -76,7 +77,19 @@ const MAX_THUMBNAILS = 500;
 const LIFECYCLE = "game.server_lifecycle";
 
 // jobId is set only for a forum feed, "" for messages no server sent; closing once that server has shut down
-type Queue = { channelId: string; jobId?: string; envelopes: KafkaEnvelope[]; dropped: number; closing: boolean };
+// perMessage: each message opens a post of its own, which no server shutdown closes
+type Queue = {
+	channelId: string;
+	jobId?: string;
+	perMessage: boolean;
+	envelopes: KafkaEnvelope[];
+	dropped: number;
+	closing: boolean;
+};
+
+/** A gallery forum takes every topic a post per message; any forum takes bug reports and surveys that way */
+export const postPerMessage = (channelId: string, topic: string) =>
+	isGallery(channelId) || (isForum(channelId) && Object.hasOwn(GALLERY_TAGS, topic));
 
 let client: Client | undefined;
 const names = new Map<number, { name: string; at: number }>();
@@ -120,13 +133,16 @@ function enqueue(raw: KafkaEnvelope): void {
 	if (envelope.topic === LIFECYCLE && state === "shutdown" && envelope.server) serverGone(envelope.server.jobId);
 }
 
+const postsKey = (channelId: string) => `${channelId}#posts`;
+
 function queueFor(channelId: string, envelope: KafkaEnvelope): void {
-	const jobId = isForum(channelId) ? (envelope.server?.jobId ?? "") : undefined;
-	const key = jobId === undefined ? channelId : `${channelId}:${jobId}`;
-	const queue = queues.get(key) ?? { channelId, jobId, envelopes: [], dropped: 0, closing: false };
+	const perMessage = postPerMessage(channelId, envelope.topic);
+	const jobId = !perMessage && isForum(channelId) ? (envelope.server?.jobId ?? "") : undefined;
+	const key = perMessage ? postsKey(channelId) : jobId === undefined ? channelId : `${channelId}:${jobId}`;
+	const queue = queues.get(key) ?? { channelId, jobId, perMessage, envelopes: [], dropped: 0, closing: false };
 	queues.set(key, queue);
 	queue.envelopes.push(envelope);
-	if (queue.envelopes.length > (isGallery(channelId) ? MAX_GALLERY_QUEUED : MAX_QUEUED)) {
+	if (queue.envelopes.length > (perMessage ? MAX_GALLERY_QUEUED : MAX_QUEUED)) {
 		queue.envelopes.shift();
 		queue.dropped++;
 	}
@@ -207,7 +223,7 @@ export async function backfillGallery(
 		if (page.length < Config.kafka.readPage || next <= since) break;
 		since = next;
 	}
-	const queued = new Set(queues.get(channelId)?.envelopes.map((e) => e.eventId));
+	const queued = new Set(queues.get(postsKey(channelId))?.envelopes.map((e) => e.eventId));
 	const missing = [...found.values()].filter((e) => !queued.has(e.eventId)).sort((a, b) => a.at - b.at);
 	for (const envelope of missing) queueFor(channelId, envelope);
 	return missing.length;
@@ -276,7 +292,7 @@ async function flush(queue: Queue): Promise<void> {
 	const lines = queue.dropped > 0 ? [`-# ${queue.dropped} earlier message(s) skipped, too many to post`] : [];
 	queue.dropped = 0;
 
-	if (isGallery(channelId)) {
+	if (queue.perMessage) {
 		while (queue.envelopes[0] && postedTo(channelId, queue.envelopes[0].eventId)) queue.envelopes.shift();
 		const envelope = queue.envelopes.shift();
 		if (!envelope || !client) return;
@@ -348,7 +364,7 @@ export function startKafkaFeeds(c: Client): void {
 	for (const { channelId, topic } of rows) {
 		follow(topic);
 		if (isForum(channelId)) follow(LIFECYCLE);
-		if (isGallery(channelId)) catchUpGallery(channelId, topic);
+		if (postPerMessage(channelId, topic)) catchUpGallery(channelId, topic);
 	}
 
 	let flushing = false;

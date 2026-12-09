@@ -25,7 +25,7 @@ on Bun.
     game's join/leave events (kept in the bot's database; Kafka holds only the last 30 days)
   - `/kafka subscribe|unsubscribe #channel topic` — post every message of a game Kafka topic (reports, bans, chat,
     errors, …) to a channel as it arrives. A forum channel gets one post per game server, titled with its jobId and [public|private|reserved], and
-    locked when the server shuts down. A forum set to the gallery layout instead gets a post per message, tagged
+    locked when the server shuts down. Bug reports and surveys, in any forum, and every topic in a forum set to the gallery layout, instead get a post per message, never closed, tagged
     with its severity, star rating and device, as suits bug reports and surveys; subscribing one also posts what
     Kafka still holds (30 days), and a restart catches up on what arrived while the bot was down
   - `/log #channel` — post honeypot bans, deleted/edited messages, every command run (except /reminder and /verify), timeouts, game rollouts and other bot actions there; run it on the same channel again to stop
