@@ -1,6 +1,8 @@
 import { Config } from "@/Config.ts";
 import { LogColor, logEvent } from "@/discord/Log.ts";
+import { kindLines } from "@/game/builds/BlockKinds.ts";
 import { type KafkaEnvelope, kafkaSubscribe } from "@/game/Kafka.ts";
+import { findLagMachines, type LagMachine } from "@/game/LagMachines.ts";
 import { lookupNames } from "@/game/RobloxUsers.ts";
 import { RateWindow } from "@/util/RateLimit.ts";
 
@@ -270,6 +272,40 @@ async function postAnticheat(alert: AnticheatAlert, ping?: string): Promise<void
 	);
 }
 
+async function postLagMachine(jobId: string, machine: LagMachine, ping?: string): Promise<void> {
+	const { plot, score, count, kind, kinds } = machine;
+	await logEvent(
+		"Potential lag machine",
+		LogColor.Alert,
+		[
+			`Potential lag machine in \`${jobId}\` consisting of:`,
+			await playerLine(plot.ownerId),
+			"```",
+			...kindLines(plot.blocks, 1500),
+			"```",
+			`-# Score ${Math.round(score)} (${count} ${kind} over ${kinds} kinds); flagged from ${Config.alerts.lagMachine.minScore}`,
+		],
+		undefined,
+		ping,
+	);
+}
+
+const scanning = new Set<string>();
+
+// a server that starts struggling has its builds scored, once at a time
+async function checkLagMachines(jobId: string, ping: (key: string) => string | undefined): Promise<void> {
+	if (scanning.has(jobId)) return;
+	scanning.add(jobId);
+	try {
+		for (const machine of await findLagMachines(jobId))
+			await postLagMachine(jobId, machine, ping(`lagmachine:${jobId}:${machine.plot.ownerId}`));
+	} catch (err) {
+		console.error(`[alerts] scanning ${jobId} for lag machines failed:`, err);
+	} finally {
+		scanning.delete(jobId);
+	}
+}
+
 // the WebSocket's read-back after a reconnect can deliver a message a second time
 const seen = new Set<string>();
 const firstTime = (eventId: string) => {
@@ -322,6 +358,7 @@ export function startGameAlerts(): void {
 		if (transition) {
 			const notify = transition === "escalate" ? ping(`performance:${stats.jobId}`) : undefined;
 			void postPerformance(stats, transition, problems, notify);
+			if (transition === "start") void checkLagMachines(stats.jobId, ping);
 		}
 	});
 }

@@ -76,6 +76,47 @@ export const Config = {
 		urgentAnticheat: ["admin_remote", "integrity"],
 		// game.server_stats `databaseUp` is each server's own view; down needs half the servers heard from lately
 		databaseFreshMs: 150 * 1000,
+		// a server entering trouble has its builds scored: the heaviest kind's count × weight, over the kinds present
+		lagMachine: {
+			// on 2026-12-08 every confirmed lag machine scored 95 or more, and 576 normal saves 40 or less
+			minScore: 50,
+			// a kind not named weighs nothing
+			weights: {
+				...Object.fromEntries(
+					["tnt", "cylindricaltnt", "sphericaltnt", "halfsphericaltnt", "shapedcharge"].map((id) => [id, 5]),
+				),
+				// the blocks whose models hold a physics constraint, and screens
+				...Object.fromEntries(
+					[
+						"ballinsocket",
+						"ballinsocketangled",
+						"baselessrope",
+						"bearingshaft",
+						"chain",
+						"controlsurface",
+						"gearboxcorner",
+						"hingeblock",
+						"motorblock",
+						"piston",
+						"rope",
+						"servomotorblock",
+						"sidewaysservo",
+						"smallhingeblock",
+						"suspensionblock",
+						"tslidercenter",
+						"tslidercenterwide",
+						"tsliderdualplate",
+						"tslideredge",
+						"tslideredgewide",
+						"tsliderfull",
+						"turntablehinge",
+						"turntablemotor",
+						"turntableservo",
+						"screen",
+					].map((id) => [id, 1]),
+				),
+			} as Record<string, number>,
+		},
 	},
 
 	discord: {

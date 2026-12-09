@@ -5,6 +5,7 @@ import { type Page, type PageBody, paginate } from "@/discord/Paginate.ts";
 import { Perms } from "@/discord/Permissions.ts";
 import { type CommandAck, targetedVerdict } from "@/game/Acks.ts";
 import { assetImages } from "@/game/builds/AssetImages.ts";
+import { kindCounts, kindLines } from "@/game/builds/BlockKinds.ts";
 import type { RenderReply, RenderRequest } from "@/game/builds/BuildRenderWorker.ts";
 import type { UploadedPlot } from "@/game/builds/BuildsUpload.ts";
 import { dropBuilds, expectBuilds, heldBuilds, type ServerBuilds, waitBuilds } from "@/game/builds/BuildUploads.ts";
@@ -213,26 +214,9 @@ const EMBED_TEXT = 4096; // Discord's cap on an embed description
 
 /** A plot's block counts as an embed, one kind a line, most used first */
 export function blockList(plot: UploadedPlot): EmbedBuilder {
-	const counts = new Map<string, number>();
-	for (const block of plot.blocks) counts.set(block.id, (counts.get(block.id) ?? 0) + 1);
-	const entries = [...counts].sort(([a, x], [b, y]) => y - x || a.localeCompare(b));
-	const width = String(entries[0]?.[1] ?? 0).length;
-
-	const lines: string[] = [];
-	let used = "```\n```".length;
-	for (const [i, [id, n]] of entries.entries()) {
-		const line = `${String(n).padStart(width)}  ${id}`;
-		const rest = entries.length - i - 1;
-		const tail = rest > 0 ? `\n+${rest} more`.length : 0;
-		if (used + line.length + 1 + tail > EMBED_TEXT) {
-			lines.push(`+${entries.length - i} more`);
-			break;
-		}
-		lines.push(line);
-		used += line.length + 1;
-	}
+	const lines = kindLines(plot.blocks, EMBED_TEXT - "```\n```".length);
 	return new EmbedBuilder()
-		.setTitle(`${plot.blocks.length.toLocaleString("en-US")} blocks · ${entries.length} kinds`)
+		.setTitle(`${plot.blocks.length.toLocaleString("en-US")} blocks · ${kindCounts(plot.blocks).length} kinds`)
 		.setDescription(`\`\`\`\n${lines.join("\n")}\n\`\`\``);
 }
 
