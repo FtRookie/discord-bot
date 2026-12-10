@@ -26,8 +26,19 @@ describe("builds uploads", () => {
 		if (typeof parsed === "string") throw new Error(parsed);
 		const { png, stats } = renderPlots(parsed.plots);
 		expect([...png.subarray(1, 4)].map((c) => String.fromCharCode(c)).join("")).toBe("PNG");
-		expect(stats).toEqual({ blocks: 1, unknown: ["nosuchblock"] });
+		expect(stats).toEqual({ blocks: 1, unknown: ["nosuchblock"], offPlot: false });
 	}, 60_000); // a whole plot of ground is drawn even for one block
+
+	test("a build driven or flown off its plot is drawn without it", () => {
+		for (const loc of [
+			[2000, 3, 0],
+			[0, 500, 0],
+		]) {
+			const parsed = parseBuildsUpload(upload([{ ...block(0), loc: [...loc, [0, 0, 0]] }]));
+			if (typeof parsed === "string") throw new Error(parsed);
+			expect(renderPlots(parsed.plots).stats.offPlot).toBe(true);
+		}
+	});
 
 	test("a texture block names its image, the default when unset, and none for an id the game can't show", () => {
 		const tb = (assetid?: unknown) => ({

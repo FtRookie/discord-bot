@@ -241,8 +241,9 @@ async function picture(
 
 	const unknown =
 		reply.stats.unknown.length > 0 ? `\n-# Not drawn, too new for the bot: ${reply.stats.unknown.join(", ")}.` : "";
+	const away = reply.stats.offPlot ? "\n-# Drawn without its plot: the build has moved off it." : "";
 	return {
-		content: `${text}${unknown}`.slice(0, 2000),
+		content: `${text}${unknown}${away}`.slice(0, 2000),
 		embeds,
 		files: [new AttachmentBuilder(Buffer.from(reply.png), { name: "build.png" })],
 	};

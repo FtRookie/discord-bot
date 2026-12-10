@@ -544,7 +544,7 @@ function shaped(kind: string, size: Vec, make: () => Mesh): { mesh: Mesh; normal
 }
 
 type PartInfo = { size: Vec; material: string; decals: DecalUse[] };
-export type RenderStats = { blocks: number; unknown: string[] };
+export type RenderStats = { blocks: number; unknown: string[]; offPlot: boolean };
 
 // scl is JSON inside JSON, so a bad one is ignored rather than trusted
 function scaleOf(block: SaveBlock): Vec {
@@ -563,6 +563,7 @@ const hot = (pass: () => void) => pass();
 const CAMERA_AZIMUTH = 325; // degrees: looking along the row of plots, the way a player sees them from the road
 const MAX_W = 1600;
 const MAX_H = 1000;
+const OFF_GROUND = 64; // studs: a build whose lowest point is higher than this is flying, not standing on its plot
 
 /** Plots placed relative to the first; a texture block whose asset id is missing from `images` is drawn bare */
 export function renderPlots(
@@ -581,6 +582,7 @@ export function renderPlots(
 		unionsBuilt: 0,
 		springs: 0,
 		plotParts: 0,
+		offPlot: false,
 		missing: new Set<string>(),
 	};
 	const ref: Vec = plots[0] ? [plots[0].origin[0]!, plots[0].origin[1]!, plots[0].origin[2]!] : [0, 0, 0];
@@ -741,6 +743,7 @@ export function renderPlots(
 		if (tris.length > triStart) {
 			let x0 = Infinity,
 				x1 = -Infinity,
+				y0 = Infinity,
 				z0 = Infinity,
 				z1 = -Infinity;
 			for (let ti = triStart; ti < tris.length; ti++) {
@@ -748,6 +751,7 @@ export function renderPlots(
 				for (const p of [t.a, t.b, t.c]) {
 					x0 = Math.min(x0, p[0]);
 					x1 = Math.max(x1, p[0]);
+					y0 = Math.min(y0, p[1]);
 					z0 = Math.min(z0, p[2]);
 					z1 = Math.max(z1, p[2]);
 				}
@@ -755,12 +759,20 @@ export function renderPlots(
 			// the whole plot and its trim, widened to anything built past its edge
 			const [ax, , az] = plotGround.area ?? [256, 1, 128];
 			const edge = 8;
+			// a build driven or flown off its plot is framed alone, or the empty plot shrinks it to a speck
+			const away =
+				x1 < -ax / 2 - edge ||
+				x0 > ax / 2 + edge ||
+				z1 < -az / 2 - edge ||
+				z0 > az / 2 + edge ||
+				y0 > OFF_GROUND;
+			if (away) stats.offPlot = true;
 			x0 = Math.min(x0, -ax / 2 - edge);
 			x1 = Math.max(x1, ax / 2 + edge);
 			z0 = Math.min(z0, -az / 2 - edge);
 			z1 = Math.max(z1, az / 2 + edge);
 			const region = { lo: [x0, -3, z0] as Vec, hi: [x1, 1, z1] as Vec };
-			for (const part of plotGround.parts) {
+			for (const part of away ? [] : plotGround.parts) {
 				const Rw = part.cf.slice(3, 12);
 				if (Rw.some((v) => Math.abs(v) > 1e-3 && Math.abs(Math.abs(v) - 1) > 1e-3)) continue;
 				const c: Vec = [part.cf[0]!, part.cf[1]!, part.cf[2]!];
@@ -1364,5 +1376,8 @@ export function renderPlots(
 			}
 	});
 
-	return { png: Image.encodePng(out, width, height), stats: { blocks: stats.blocks, unknown: [...stats.missing] } };
+	return {
+		png: Image.encodePng(out, width, height),
+		stats: { blocks: stats.blocks, unknown: [...stats.missing], offPlot: stats.offPlot },
+	};
 }
