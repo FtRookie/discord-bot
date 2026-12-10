@@ -9,6 +9,7 @@ import { JoinHistory } from "@/command/commands/moderation/JoinHistory.ts";
 import { KafkaCommand } from "@/command/commands/moderation/KafkaCommand.ts";
 import { Kick } from "@/command/commands/moderation/Kick.ts";
 import { LogCommand } from "@/command/commands/moderation/LogCommand.ts";
+import { Message } from "@/command/commands/moderation/Message.ts";
 import { Players } from "@/command/commands/moderation/Players.ts";
 import { Servers } from "@/command/commands/moderation/Servers.ts";
 import { SlotsOf } from "@/command/commands/moderation/SlotsOf.ts";
@@ -33,6 +34,7 @@ export const Commands = [
 	Ban,
 	Kick,
 	Smite,
+	Message,
 	Unban,
 	Banlog,
 	Detect,
