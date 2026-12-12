@@ -2,6 +2,7 @@ import { InteractionContextType, MessageFlags } from "discord.js";
 import { auditTag, Command, userOption } from "@/command/Command.ts";
 import { Perms } from "@/discord/Permissions.ts";
 import { createCommand, publishAndCollect } from "@/game/GameCommands.ts";
+import { refreshPlayer, setPlayerBan } from "@/game/Grants.ts";
 import { expiryTimestamp, updateRestriction } from "@/game/OpenCloud.ts";
 import { resolveUser } from "@/game/RobloxUsers.ts";
 import { blockedWord, screen } from "@/util/Filter.ts";
@@ -39,6 +40,11 @@ export const Ban = new Command({
 				description: "Whether or not the ban message is visible, default true",
 			},
 		},
+		soft: {
+			bool: {
+				description: "Ban from public servers only; private servers stay open. Default false, a full ban",
+			},
+		},
 	},
 
 	async execute(interaction) {
@@ -57,6 +63,29 @@ export const Ban = new Command({
 
 		await interaction.deferReply((options.getBoolean("visible") ?? true) ? {} : { flags: MessageFlags.Ephemeral });
 		const user = await resolveUser(options.getString("user", true));
+
+		if (options.getBoolean("soft") ?? false) {
+			const until = seconds !== undefined ? Date.now() + seconds * 1000 : undefined;
+			await setPlayerBan(user.id, {
+				reason: displayReason ?? "",
+				...(until !== undefined ? { until } : {}),
+				soft: true,
+			});
+			await refreshPlayer(user.id);
+			// the player's row is public and Open Cloud never sees a soft ban, so /banlog cannot show its private reason
+			console.log(`[ban] soft ban of ${user.id} by ${auditTag(interaction)}${reason ? `: ${reason}` : ""}`);
+
+			const lines = [
+				`**Soft banned** __${user.name}__ (${user.id}) from public servers ` +
+					(until !== undefined
+						? `for **${formatDuration(`${seconds}s`)}**, expires <t:${Math.floor(until / 1000)}:R>.`
+						: "**permanently**."),
+				...(reason && reason !== displayReason ? ["> Private reason is not recorded for a soft ban"] : []),
+				...(displayReason ? [`> Reason: ${displayReason}`] : ["> No reason was given"]),
+			];
+			await interaction.editReply({ content: lines.join("\n"), allowedMentions: { parse: [] } });
+			return;
+		}
 
 		// struck before the ban removes them, so the server still sees them; a failure never blocks the ban
 		await publishAndCollect(createCommand("smite", { userId: user.id })).catch((err) =>

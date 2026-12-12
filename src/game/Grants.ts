@@ -66,3 +66,23 @@ export async function grantAchievement(userId: number, achievementId: string): P
 }
 
 export const LUA_BLOCK_ID = "luacircuit";
+
+/** Kept in the player's row, which the game serves publicly: only what the banned player is shown goes in it */
+export type PlayerBan = { readonly reason: string; readonly until?: number; readonly soft: boolean };
+
+type BanResponse = { readonly playerID: string; readonly ban: PlayerBan | false };
+
+/** `false` lifts it. Held pending like a block grant; follow with `refreshPlayer` to kick a player who is online */
+export async function setPlayerBan(userId: number, ban: PlayerBan | false): Promise<PlayerBan | false> {
+	const path = `/player/${userId}/ban`;
+	const result =
+		ban === false
+			? await backendRequest<BanResponse>("DELETE", path)
+			: await backendRequest<BanResponse>("PUT", path, ban);
+	return result.ban;
+}
+
+/** Only a ban still in force; one that has run out reads as `false` */
+export async function getPlayerBan(userId: number): Promise<PlayerBan | false> {
+	return backendRequest<BanResponse>("GET", `/player/${userId}/ban`).then((r) => r.ban, orNone(false));
+}

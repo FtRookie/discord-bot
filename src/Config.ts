@@ -62,6 +62,9 @@ export const Config = {
 		loudMinVolume: 0.1, // a speaker turned down this far is not loud to anyone, whatever the sound
 		loudPerPlayer: 3, // posts per player per window, so one player cycling sounds cannot flood the channel
 		loudWindowMs: 10 * 60 * 1000,
+		// game.heavy_effects: the game sends a player's TNT or particles once past its own limit, at most once a minute
+		heavyPerPlayer: 3, // posts per player and kind per window
+		heavyWindowMs: 10 * 60 * 1000,
 		// game.server_stats, sent every 60s per server: a server is in trouble past any of these
 		slowSeconds: 5, // seconds of the last minute spent in server frames under 20 fps; a short burst stays under it
 		memoryMb: 5000, // Roblox stops a server that runs out of memory, a little above 6 GB

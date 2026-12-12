@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Config } from "@/Config.ts";
-import { getBlockGrants, getStorageGrant, grantAtLeast, grantBlock } from "@/game/Grants.ts";
+import {
+	getBlockGrants,
+	getPlayerBan,
+	getStorageGrant,
+	grantAtLeast,
+	grantBlock,
+	setPlayerBan,
+} from "@/game/Grants.ts";
 import { UserError } from "@/util/Errors.ts";
 
 type Call = { url: string; method: string; auth: string | null; body: unknown };
@@ -123,5 +130,38 @@ describe("grants go straight to the database", () => {
 			expect(await grantAtLeast(1, "luacircuit", 1)).toEqual({ luacircuit: limit });
 			expect(calls.map((c) => c.method)).toEqual(["GET"]);
 		}
+	});
+});
+
+describe("bans go to the player's row", () => {
+	beforeEach(() => {
+		calls = [];
+		process.env.BACKEND_TOKEN = "tok";
+	});
+	afterEach(() => {
+		globalThis.fetch = realFetch;
+	});
+
+	test("a soft ban is a PUT of the whole ban", async () => {
+		const ban = { reason: "griefing", until: 1_900_000_000_000, soft: true };
+		respond(200, { playerID: "3", ban });
+		expect(await setPlayerBan(3, ban)).toEqual(ban);
+		expect(calls[0]).toEqual({
+			url: `${Config.backend.baseUrl}/bot/player/3/ban`,
+			method: "PUT",
+			auth: "Bearer tok",
+			body: ban,
+		});
+	});
+
+	test("lifting is a DELETE", async () => {
+		respond(200, { playerID: "3", ban: false });
+		expect(await setPlayerBan(3, false)).toBe(false);
+		expect(calls[0]?.method).toBe("DELETE");
+	});
+
+	test("a player with no row has no ban", async () => {
+		respond(404, { error: "Player not found", err_type: "NOT_FOUND" });
+		expect(await getPlayerBan(3)).toBe(false);
 	});
 });

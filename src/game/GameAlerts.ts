@@ -7,6 +7,8 @@ import { findLagMachines, type LagMachine } from "@/game/LagMachines.ts";
 import { lookupNames } from "@/game/RobloxUsers.ts";
 import { RateWindow } from "@/util/RateLimit.ts";
 
+const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+
 type LoudAlert = {
 	userId: number;
 	soundId: string;
@@ -39,6 +41,29 @@ export function loudFromKafka(envelope: KafkaEnvelope): LoudAlert | undefined {
 	};
 }
 
+type HeavyEffectAlert = {
+	userId: number;
+	kind: "tnt" | "particles";
+	count: number;
+	seconds?: number;
+	emitters?: number;
+	jobId?: string;
+};
+
+export function heavyEffectFromKafka(envelope: KafkaEnvelope): HeavyEffectAlert | undefined {
+	const data = envelope.data as Record<string, unknown> | null;
+	if (typeof data?.userId !== "number" || typeof data.count !== "number") return undefined;
+	if (data.kind !== "tnt" && data.kind !== "particles") return undefined;
+	return {
+		userId: data.userId,
+		kind: data.kind,
+		count: data.count,
+		seconds: num(data.seconds),
+		emitters: num(data.emitters),
+		jobId: envelope.server?.jobId,
+	};
+}
+
 type ServerStats = {
 	jobId: string;
 	players?: number;
@@ -50,8 +75,6 @@ type ServerStats = {
 	highLoad?: boolean;
 	databaseUp?: boolean; // this server's own view: false after a database request failed, until one succeeds
 };
-
-const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
 
 export function statsFromKafka(envelope: KafkaEnvelope): ServerStats | undefined {
 	const jobId = envelope.server?.jobId;
@@ -202,6 +225,18 @@ async function postLoud(alert: LoudAlert): Promise<void> {
 	]);
 }
 
+async function postHeavyEffect(alert: HeavyEffectAlert): Promise<void> {
+	const amount =
+		alert.kind === "tnt"
+			? `**TNT detonated:** ${alert.count}${alert.seconds === undefined ? "" : ` in ${alert.seconds} s`}`
+			: `**Particles alive:** about ${alert.count.toLocaleString("en-US")}${alert.emitters === undefined ? "" : ` from ${alert.emitters} emitter(s)`}`;
+	await logEvent(alert.kind === "tnt" ? "Lots of TNT" : "Lots of particles", LogColor.Warning, [
+		await playerLine(alert.userId),
+		amount,
+		...(alert.jobId ? [`**Server:** \`${alert.jobId}\``] : []),
+	]);
+}
+
 const PERFORMANCE_TITLES: Record<Exclude<Transition, undefined | "recover">, string> = {
 	start: "Server performance low",
 	escalate: "Server performance consistently low",
@@ -342,48 +377,66 @@ const firstTime = (eventId: string) => {
 
 export function startGameAlerts(): void {
 	const loudPosts = new RateWindow(Config.alerts.loudWindowMs);
+	const heavyPosts = new RateWindow(Config.alerts.heavyWindowMs);
 	const performance = new PerformanceTracker();
 	const database = new DatabaseTracker();
 	const pings = new PingGate();
 	const ping = (key: string) => (pings.allow(key, Date.now()) ? Config.alerts.pingUserId : undefined);
 
-	kafkaSubscribe(["game.block_content.loud", "game.server_stats", "game.anticheat"], (envelope) => {
-		if (!firstTime(envelope.eventId)) return;
+	kafkaSubscribe(
+		["game.block_content.loud", "game.heavy_effects", "game.server_stats", "game.anticheat"],
+		(envelope) => {
+			if (!firstTime(envelope.eventId)) return;
 
-		if (envelope.topic === "game.block_content.loud") {
-			const alert = loudFromKafka(envelope);
-			if (!alert) return;
-			const key = String(alert.userId);
-			if (loudPosts.peek(key).count >= Config.alerts.loudPerPlayer) return;
-			loudPosts.hit(key);
-			void postLoud(alert);
-			return;
-		}
+			if (envelope.topic === "game.block_content.loud") {
+				const alert = loudFromKafka(envelope);
+				if (!alert) return;
+				const key = String(alert.userId);
+				if (loudPosts.peek(key).count >= Config.alerts.loudPerPlayer) return;
+				loudPosts.hit(key);
+				void postLoud(alert);
+				return;
+			}
 
-		if (envelope.topic === "game.anticheat") {
-			const alert = urgentAnticheatFromKafka(envelope);
-			// keyed by player and kind: two exploiters each ping, one retrying pings once
-			if (alert) void postAnticheat(alert, ping(`anticheat:${alert.userId}:${alert.kind}`));
-			return;
-		}
+			if (envelope.topic === "game.heavy_effects") {
+				const alert = heavyEffectFromKafka(envelope);
+				if (!alert) return;
+				const key = `${alert.userId}:${alert.kind}`;
+				if (heavyPosts.peek(key).count >= Config.alerts.heavyPerPlayer) return;
+				heavyPosts.hit(key);
+				void postHeavyEffect(alert);
+				return;
+			}
 
-		const stats = statsFromKafka(envelope);
-		if (!stats) return;
-		const now = Date.now();
+			if (envelope.topic === "game.anticheat") {
+				const alert = urgentAnticheatFromKafka(envelope);
+				// keyed by player and kind: two exploiters each ping, one retrying pings once
+				if (alert) void postAnticheat(alert, ping(`anticheat:${alert.userId}:${alert.kind}`));
+				return;
+			}
 
-		if (stats.databaseUp !== undefined) {
-			const transition = database.update(stats.jobId, stats.databaseUp, now);
-			if (transition)
-				void postDatabase(transition, database.tally(), transition === "down" ? ping("database") : undefined);
-		}
+			const stats = statsFromKafka(envelope);
+			if (!stats) return;
+			const now = Date.now();
 
-		if (!judgedForPerformance(stats)) return;
-		const problems = serverProblems(stats);
-		const transition = performance.update(stats.jobId, problems.length > 0, now);
-		if (transition) {
-			const notify = transition === "escalate" ? ping(`performance:${stats.jobId}`) : undefined;
-			void postPerformance(stats, transition, problems, notify);
-			if (transition === "start") void checkLagMachines(stats, ping);
-		}
-	});
+			if (stats.databaseUp !== undefined) {
+				const transition = database.update(stats.jobId, stats.databaseUp, now);
+				if (transition)
+					void postDatabase(
+						transition,
+						database.tally(),
+						transition === "down" ? ping("database") : undefined,
+					);
+			}
+
+			if (!judgedForPerformance(stats)) return;
+			const problems = serverProblems(stats);
+			const transition = performance.update(stats.jobId, problems.length > 0, now);
+			if (transition) {
+				const notify = transition === "escalate" ? ping(`performance:${stats.jobId}`) : undefined;
+				void postPerformance(stats, transition, problems, notify);
+				if (transition === "start") void checkLagMachines(stats, ping);
+			}
+		},
+	);
 }

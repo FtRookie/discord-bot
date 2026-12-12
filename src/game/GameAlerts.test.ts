@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Config } from "@/Config.ts";
 import {
 	DatabaseTracker,
+	heavyEffectFromKafka,
 	judgedForPerformance,
 	loudFromKafka,
 	PerformanceTracker,
@@ -47,6 +48,25 @@ describe("loud audio", () => {
 		expect(loudFromKafka(envelope("t", { userId: 1, soundId: "1", volume: 0.01 }))).toBeUndefined();
 		expect(loudFromKafka(envelope("t", { soundId: "1" }))).toBeUndefined();
 		expect(loudFromKafka(envelope("t", null))).toBeUndefined();
+	});
+});
+
+describe("heavy effects", () => {
+	test("reads TNT with its window, and particles with their emitters", () => {
+		expect(
+			heavyEffectFromKafka(envelope("game.heavy_effects", { userId: 1, kind: "tnt", count: 42, seconds: 10 })),
+		).toEqual({ userId: 1, kind: "tnt", count: 42, seconds: 10, emitters: undefined, jobId: "job" });
+		expect(
+			heavyEffectFromKafka(
+				envelope("game.heavy_effects", { userId: 2, kind: "particles", count: 25000, emitters: 4 }),
+			),
+		).toEqual({ userId: 2, kind: "particles", count: 25000, seconds: undefined, emitters: 4, jobId: "job" });
+	});
+
+	test("an unknown kind, or a malformed message, is not posted", () => {
+		expect(heavyEffectFromKafka(envelope("t", { userId: 1, kind: "lasers", count: 5 }))).toBeUndefined();
+		expect(heavyEffectFromKafka(envelope("t", { kind: "tnt", count: 5 }))).toBeUndefined();
+		expect(heavyEffectFromKafka(envelope("t", null))).toBeUndefined();
 	});
 });
 

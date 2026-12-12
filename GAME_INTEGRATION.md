@@ -273,7 +273,7 @@ publish poll re-seeds on boot, so it would never be re-detected.
 | `src/game/builds/BuildRender.ts`, `BuildRenderWorker.ts` | the software renderer over `assets/builds/`, and the worker thread it runs on |
 | `scripts/bake-build-assets.ts` | `assets/builds/` from an export of the game (see "Build pictures") |
 | `src/game/GameAlerts.ts` | Kafka `game.block_content.loud`, `game.server_stats` and `game.anticheat` → /log channel alerts: loud audio (per-player rate limited); servers with 2 or more players past `Config.alerts` thresholds (on entry, escalated after 10 min, every 30 min while it lasts, and on recovery); the database down across servers; urgent anticheat kinds. Database down, urgent anticheat and escalated performance ping `alerts.pingUserId`, once per case per 10 min |
-| `src/game/Grants.ts` | `/blocks`, `/verify` → per-block limits written to the database (`Backend.ts`), then a `refreshPlayer` broadcast |
+| `src/game/Grants.ts` | `/blocks`, `/verify` → per-block limits written to the database (`Backend.ts`), then a `refreshPlayer` broadcast; `/ban soft` and `/unban` → the player's `ban` (`{ reason, until?, soft }`, `until` in Unix ms) at `/bot/player/:id/ban`, then `refreshPlayer`. While it lasts, the game's read of the row (`GET /player/:id`) answers 403 `{ errorCode: "playerBanned", reason, until, soft }` instead, and the game kicks before the player's plot is claimed; a private server adds `?private=true`, which a soft ban lets through. An online player is kicked on `refreshPlayer`. The row is served publicly, so only the shown reason goes in it |
 | `src/game/Publish.ts` | Publish detection: `game.publish` from Kafka with its `announce`/`restart` flags and `restartText` warning; the Roblox poll as fallback, deferring to an event within 5 minutes |
 | `src/game/Restart.ts` | `restart` command → reissue check → `restartServers()`, plus pending-restart persistence and boot resume |
 | `src/discord/Changelog.ts` | The changelog post a publish arms, read from the game repo's update log on GitHub |
@@ -291,8 +291,8 @@ grow memory), `204` accepted. The builds upload adds `413` (too large once infla
 ## 7. Not built
 
 - **Group C commands** — player-data operations (wipe, migrate, `updateMeta`) belong on Bot → Backend
-  directly; routing them through a live game server is wrong, since the player need not be online. Bans
-  already go through Open Cloud and need no game hop.
+  directly; routing them through a live game server is wrong, since the player need not be online. Full bans
+  already go through Open Cloud and need no game hop; a soft ban is written to the database, not sent as a command.
 - **Retiring the `announcement` topic.** `/announce` is now an `announce` command, but the topic remains in
   use for the game's own admin panel fanout (`adminAnnounce` → peer servers). That is game→game traffic and
   deliberately stays off the command channel: a game-minted command id would be unknown to this bot, so every

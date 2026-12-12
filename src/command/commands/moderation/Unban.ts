@@ -1,6 +1,7 @@
 import { InteractionContextType } from "discord.js";
 import { auditTag, Command, userOption } from "@/command/Command.ts";
 import { Perms } from "@/discord/Permissions.ts";
+import { getPlayerBan, refreshPlayer, setPlayerBan } from "@/game/Grants.ts";
 import { getRestriction, updateRestriction } from "@/game/OpenCloud.ts";
 import { resolveUser } from "@/game/RobloxUsers.ts";
 
@@ -16,20 +17,27 @@ export const Unban = new Command({
 	async execute(interaction) {
 		await interaction.deferReply();
 		const user = await resolveUser(interaction.options.getString("user", true));
-		const current = await getRestriction(user.id);
-		if (current?.gameJoinRestriction?.active !== true) {
+		const [current, soft] = await Promise.all([getRestriction(user.id), getPlayerBan(user.id)]);
+		const hard = current?.gameJoinRestriction?.active === true;
+		if (!hard && soft === false) {
 			await interaction.editReply({
 				content: `__${user.name}__ (${user.id}) is not currently banned`,
 				allowedMentions: { parse: [] },
 			});
 			return;
 		}
-		await updateRestriction(user.id, {
-			active: false,
-			privateReason: `Unbanned by ${auditTag(interaction)}`.slice(0, 1000),
-		});
+		if (hard) {
+			await updateRestriction(user.id, {
+				active: false,
+				privateReason: `Unbanned by ${auditTag(interaction)}`.slice(0, 1000),
+			});
+		}
+		if (soft !== false) {
+			await setPlayerBan(user.id, false);
+			await refreshPlayer(user.id);
+		}
 		await interaction.editReply({
-			content: `Unbanned __${user.name}__ (${user.id}).`,
+			content: `Unbanned __${user.name}__ (${user.id})${hard ? "" : " from their soft ban"}.`,
 			allowedMentions: { parse: [] },
 		});
 	},
