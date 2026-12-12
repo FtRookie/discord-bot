@@ -64,6 +64,17 @@ export function heavyEffectFromKafka(envelope: KafkaEnvelope): HeavyEffectAlert 
 	};
 }
 
+type LagRideAlert = { userId: number; score: number; kind: string; count: number; kinds: number; jobId?: string };
+
+/** A ride the game scored as a lag machine, with the same LagScore that /detect lag reads from uploads */
+export function lagRideFromKafka(envelope: KafkaEnvelope): LagRideAlert | undefined {
+	const data = envelope.data as Record<string, unknown> | null;
+	const [score, count, kinds] = [num(data?.score), num(data?.count), num(data?.kinds)];
+	if (typeof data?.userId !== "number" || typeof data.kind !== "string") return undefined;
+	if (score === undefined || count === undefined || kinds === undefined) return undefined;
+	return { userId: data.userId, score, kind: data.kind, count, kinds, jobId: envelope.server?.jobId };
+}
+
 type ServerStats = {
 	jobId: string;
 	players?: number;
@@ -237,6 +248,15 @@ async function postHeavyEffect(alert: HeavyEffectAlert): Promise<void> {
 	]);
 }
 
+async function postLagRide(alert: LagRideAlert): Promise<void> {
+	await logEvent("Lag machine ride", LogColor.Warning, [
+		await playerLine(alert.userId),
+		`**Score:** ${Math.round(alert.score)} (${alert.count} ${alert.kind} over ${alert.kinds} kinds); flagged from ${Config.alerts.lagMachine.minScore}`,
+		...(alert.jobId ? [`**Server:** \`${alert.jobId}\``] : []),
+		"-# Render it with /builds target:<JobId> player:<id>",
+	]);
+}
+
 const PERFORMANCE_TITLES: Record<Exclude<Transition, undefined | "recover">, string> = {
 	start: "Server performance low",
 	escalate: "Server performance consistently low",
@@ -384,7 +404,7 @@ export function startGameAlerts(): void {
 	const ping = (key: string) => (pings.allow(key, Date.now()) ? Config.alerts.pingUserId : undefined);
 
 	kafkaSubscribe(
-		["game.block_content.loud", "game.heavy_effects", "game.server_stats", "game.anticheat"],
+		["game.block_content.loud", "game.heavy_effects", "game.lag_machine", "game.server_stats", "game.anticheat"],
 		(envelope) => {
 			if (!firstTime(envelope.eventId)) return;
 
@@ -405,6 +425,16 @@ export function startGameAlerts(): void {
 				if (heavyPosts.peek(key).count >= Config.alerts.heavyPerPlayer) return;
 				heavyPosts.hit(key);
 				void postHeavyEffect(alert);
+				return;
+			}
+
+			if (envelope.topic === "game.lag_machine") {
+				const alert = lagRideFromKafka(envelope);
+				if (!alert) return;
+				const key = `${alert.userId}:lag`;
+				if (heavyPosts.peek(key).count >= Config.alerts.heavyPerPlayer) return;
+				heavyPosts.hit(key);
+				void postLagRide(alert);
 				return;
 			}
 

@@ -4,6 +4,7 @@ import {
 	DatabaseTracker,
 	heavyEffectFromKafka,
 	judgedForPerformance,
+	lagRideFromKafka,
 	loudFromKafka,
 	PerformanceTracker,
 	PingGate,
@@ -67,6 +68,22 @@ describe("heavy effects", () => {
 		expect(heavyEffectFromKafka(envelope("t", { userId: 1, kind: "lasers", count: 5 }))).toBeUndefined();
 		expect(heavyEffectFromKafka(envelope("t", { kind: "tnt", count: 5 }))).toBeUndefined();
 		expect(heavyEffectFromKafka(envelope("t", null))).toBeUndefined();
+	});
+});
+
+describe("lag machine rides", () => {
+	test("reads the score the game sent, and the server", () => {
+		expect(
+			lagRideFromKafka(
+				envelope("game.lag_machine", { userId: 3, score: 125, kind: "tnt", count: 100, kinds: 4 }),
+			),
+		).toEqual({ userId: 3, score: 125, kind: "tnt", count: 100, kinds: 4, jobId: "job" });
+	});
+
+	test("a message missing a field is not posted", () => {
+		expect(lagRideFromKafka(envelope("t", { userId: 3, kind: "tnt", count: 100, kinds: 4 }))).toBeUndefined();
+		expect(lagRideFromKafka(envelope("t", { userId: 3, score: 125, count: 100, kinds: 4 }))).toBeUndefined();
+		expect(lagRideFromKafka(envelope("t", null))).toBeUndefined();
 	});
 });
 

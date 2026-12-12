@@ -8,8 +8,20 @@ export type SaveBlock = {
 	/** crossed in unchecked: read each value as unknown */
 	config?: { [key: string]: { config?: unknown } | undefined };
 };
-/** `slot` names a saved slot read in place of a live plot; `error` says why such a slot has no blocks */
-export type UploadedPlot = { ownerId: number; origin: number[]; blocks: SaveBlock[]; slot?: string; error?: string };
+/** The game's lag machine score of a whole build (LagScore.ts), from before the upload was cut short */
+export type LagScore = { score: number; kind: string; count: number; kinds: number };
+/**
+ * `slot` names a saved slot read in place of a live plot; `error` says why such a slot has no blocks; `lag` is absent
+ * from games before scoring
+ */
+export type UploadedPlot = {
+	ownerId: number;
+	origin: number[];
+	blocks: SaveBlock[];
+	slot?: string;
+	error?: string;
+	lag?: LagScore;
+};
 /** One server's upload: occupied plots, and how many blocks it left out to stay under its cap */
 export type BuildsUpload = { plots: UploadedPlot[]; truncated: number };
 
@@ -31,6 +43,7 @@ export function parseBuildsUpload(raw: unknown): BuildsUpload | string {
 		blocks?: unknown;
 		slot?: unknown;
 		error?: unknown;
+		lag?: { score?: unknown; kind?: unknown; count?: unknown; kinds?: unknown };
 	}[]) {
 		if (!isNum(p?.ownerId) || !Array.isArray(p.origin) || p.origin.length !== 12 || !p.origin.every(isNum))
 			return "a plot is malformed";
@@ -60,6 +73,10 @@ export function parseBuildsUpload(raw: unknown): BuildsUpload | string {
 			blocks,
 			slot: text(p.slot),
 			error: text(p.error),
+			lag:
+				isNum(p.lag?.score) && isNum(p.lag.count) && isNum(p.lag.kinds) && typeof p.lag.kind === "string"
+					? { score: p.lag.score, kind: p.lag.kind.slice(0, 100), count: p.lag.count, kinds: p.lag.kinds }
+					: undefined,
 		});
 	}
 
