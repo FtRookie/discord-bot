@@ -32,7 +32,7 @@ export const VerifyMember = new Command({
 				: "";
 		await interaction.editReply({
 			content:
-				`**Linked** <@${member.id}> to __${user.name}__ (\`${user.id}\`), and it can place the Lua Circuit.` +
+				`**Linked** <@${member.id}> to __${user.name}__ (\`${user.id}\`), and they can place the Lua Circuit.` +
 				`\n-# ${linksByDiscord(member.id).length} of ${MAX_LINKS} Roblox accounts linked to them.${moved}`,
 			allowedMentions: { parse: [] },
 		});
