@@ -311,7 +311,7 @@ async function postDatabase(
 
 const ANTICHEAT_TITLES: Record<string, string> = {
 	admin_remote: "Anticheat: admin command from a non-admin (auto-banned)",
-	integrity: "Anticheat: client integrity check failed (auto-banned)",
+	integrity: "Anticheat: client integrity check failed (kicked)",
 };
 
 async function postAnticheat(alert: AnticheatAlert, ping?: string): Promise<void> {
