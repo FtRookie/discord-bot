@@ -52,11 +52,18 @@ async function logDeleted(snapshot: Snapshot | undefined, at: Deletion, title: s
 
 // logged by a sweep, so their later delete event is skipped
 const swept = new Set<string>();
+const unlogged = new Set<string>();
+
+/** Deletes a message without logging it, for one holding something that must not be repeated, like a /verify code */
+export async function deleteUnlogged(message: Message): Promise<void> {
+	unlogged.add(message.id);
+	await message.delete().catch(() => unlogged.delete(message.id));
+}
 
 async function onDelete(message: Message | PartialMessage): Promise<void> {
 	if (ignored(message) || !message.guildId) return;
 	const archived = forget(message.channelId, message.id);
-	if (swept.delete(message.id)) return;
+	if (swept.delete(message.id) || unlogged.delete(message.id)) return;
 	const snapshot = message.partial ? archived : snap(message);
 	await logDeleted(
 		snapshot,

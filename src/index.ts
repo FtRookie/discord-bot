@@ -3,6 +3,7 @@ import { Config, env } from "@/Config.ts";
 import { Commands } from "@/command/Commands.ts";
 import { runCommand } from "@/command/Dispatch.ts";
 import { startBuildNotifications } from "@/discord/BuildNotifications.ts";
+import { verifyFromChat } from "@/discord/ChatVerify.ts";
 import { syncCommandPermissions } from "@/discord/CommandPerms.ts";
 import { startHoneypot } from "@/discord/Honeypot.ts";
 import { LogColor, logEvent, startLog } from "@/discord/Log.ts";
@@ -79,6 +80,7 @@ client.on(Events.GuildCreate, async (guild) => {
 });
 
 client.on(Events.InteractionCreate, runCommand);
+client.on(Events.MessageCreate, verifyFromChat);
 client.on(Events.MessageCreate, respondToMessage);
 client.on(Events.MessageCreate, relayChat);
 

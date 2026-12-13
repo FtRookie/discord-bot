@@ -1,5 +1,6 @@
 import type { Message } from "discord.js";
 import { Config } from "@/Config.ts";
+import { verifyAttempt } from "@/discord/ChatVerify.ts";
 import { LogColor, logEvent, when, who } from "@/discord/Log.ts";
 import { Perms, permsOf } from "@/discord/Permissions.ts";
 import type { PhraseRule } from "@/responses/PhraseResponses.ts";
@@ -60,6 +61,7 @@ async function enhanceEmoji(message: Message): Promise<boolean> {
 
 export async function respondToMessage(message: Message): Promise<void> {
 	if (message.author.bot || !message.client.user) return;
+	if (verifyAttempt(message.content)) return; // verifyFromChat deletes it
 
 	if (await enhanceEmoji(message)) return;
 
