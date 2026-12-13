@@ -55,9 +55,46 @@ async function catchUp(): Promise<void> {
 	}
 }
 
+// jobId → when its last server_stats arrived; a join is only live on a server still reporting, as a crash sends no leave
+const reporting = new Map<string, number>();
+
+function heard(envelope: KafkaEnvelope): void {
+	const jobId = envelope.server?.jobId;
+	if (!jobId) return;
+	reporting.set(jobId, Math.max(reporting.get(jobId) ?? 0, envelope.at));
+	for (const [id, at] of reporting) if (Date.now() - at > Config.alerts.forgetMs) reporting.delete(id);
+}
+
 export function startPlayerSessions(): void {
-	kafkaSubscribe([TOPIC], record);
+	kafkaSubscribe(
+		[TOPIC, "game.server_stats"],
+		(envelope) => (envelope.topic === TOPIC ? record(envelope) : heard(envelope)),
+		Config.alerts.forgetMs,
+	);
 	catchUp().catch((err) => console.error("[sessions] catch-up from Kafka failed:", err));
+}
+
+/** The server a player is on now and since when: an open session on a server still reporting stats */
+export function onlineNow(userId: number, now = Date.now()): { jobId: string; since: number } | undefined {
+	const live = sessionsOf(userId, now - OPEN_SESSION_MS, now).findLast((s) => s.open && s.jobId);
+	const lastHeard = live?.jobId ? reporting.get(live.jobId) : undefined;
+	if (!live?.jobId || lastHeard === undefined || now - lastHeard > Config.alerts.forgetMs) return undefined;
+	return { jobId: live.jobId, since: live.start };
+}
+
+/** Minutes in game since `from`, a session still open counting to now */
+export function minutesPlayed(userId: number, from: number, now = Date.now()): number {
+	const ms = sessionsOf(userId, from, now).reduce(
+		(sum, s) => sum + Math.min(s.end, now) - Math.max(s.start, from),
+		0,
+	);
+	return ms / 60_000;
+}
+
+/** The player's latest join or leave on record */
+export function lastSeen(userId: number): number | undefined {
+	const row = db.query(`SELECT MAX(at) AS at FROM join_leave WHERE userId = ?`).get(userId) as { at: number | null };
+	return row.at ?? undefined;
 }
 
 /** The oldest event on record, for saying how far back history goes */

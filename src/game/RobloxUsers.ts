@@ -71,6 +71,16 @@ async function usersChunk(userIds: number[]): Promise<RobloxUser[]> {
 	}
 }
 
+/** The account's avatar headshot, or undefined while Roblox has none ready or can't be reached */
+export async function avatarUrl(id: number): Promise<string | undefined> {
+	const params = new URLSearchParams({ userIds: String(id), size: "150x150", format: "Png", isCircular: "false" });
+	const page = await usersFetch<{ data?: { state?: string; imageUrl?: string }[] }>(
+		`https://thumbnails.roblox.com/v1/users/avatar-headshot?${params}`,
+	).catch(() => undefined);
+	const thumb = page?.data?.[0];
+	return thumb?.state === "Completed" ? thumb.imageUrl : undefined;
+}
+
 /** When the account was made, or undefined if Roblox can't say right now */
 export async function accountCreated(id: number): Promise<number | undefined> {
 	const user = await usersFetch<{ created?: string }>(`https://users.roblox.com/v1/users/${id}`).catch(
