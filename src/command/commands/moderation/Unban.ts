@@ -4,6 +4,7 @@ import { Perms } from "@/discord/Permissions.ts";
 import { getPlayerBan, refreshPlayer, setPlayerBan } from "@/game/Grants.ts";
 import { getRestriction, updateRestriction } from "@/game/OpenCloud.ts";
 import { resolveUser } from "@/game/RobloxUsers.ts";
+import { recordSoftBan } from "@/game/SoftBans.ts";
 
 export const Unban = new Command({
 	name: "unban",
@@ -35,6 +36,7 @@ export const Unban = new Command({
 		if (soft !== false) {
 			await setPlayerBan(user.id, false);
 			await refreshPlayer(user.id);
+			recordSoftBan({ userId: user.id, at: Date.now(), moderator: auditTag(interaction), banned: false });
 		}
 		await interaction.editReply({
 			content: `Unbanned __${user.name}__ (${user.id})${hard ? "" : " from their soft ban"}.`,

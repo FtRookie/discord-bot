@@ -5,6 +5,7 @@ import { createCommand, publishAndCollect } from "@/game/GameCommands.ts";
 import { refreshPlayer, setPlayerBan } from "@/game/Grants.ts";
 import { expiryTimestamp, updateRestriction } from "@/game/OpenCloud.ts";
 import { resolveUser } from "@/game/RobloxUsers.ts";
+import { recordSoftBan } from "@/game/SoftBans.ts";
 import { blockedWord, screen } from "@/util/Filter.ts";
 import { formatDuration, parseDurationSeconds } from "@/util/Time.ts";
 
@@ -72,15 +73,24 @@ export const Ban = new Command({
 				soft: true,
 			});
 			await refreshPlayer(user.id);
-			// the player's row is public and Open Cloud never sees a soft ban, so /banlog cannot show its private reason
-			console.log(`[ban] soft ban of ${user.id} by ${auditTag(interaction)}${reason ? `: ${reason}` : ""}`);
+			const audit = auditTag(interaction);
+			recordSoftBan({
+				userId: user.id,
+				at: Date.now(),
+				moderator: audit,
+				banned: true,
+				...(until !== undefined ? { expiresAt: until } : {}),
+				...(reason ? { privateReason: reason } : {}),
+				...(displayReason ? { displayReason } : {}),
+			});
+			console.log(`[ban] soft ban of ${user.id} by ${audit}${reason ? `: ${reason}` : ""}`);
 
 			const lines = [
 				`**Soft banned** __${user.name}__ (${user.id}) from public servers ` +
 					(until !== undefined
 						? `for **${formatDuration(`${seconds}s`)}**, expires <t:${Math.floor(until / 1000)}:R>.`
 						: "**permanently**."),
-				...(reason && reason !== displayReason ? ["> Private reason is not recorded for a soft ban"] : []),
+				...(reason && reason !== displayReason ? ["> Private reason recorded — view with /banlog"] : []),
 				...(displayReason ? [`> Reason: ${displayReason}`] : ["> No reason was given"]),
 			];
 			await interaction.editReply({ content: lines.join("\n"), allowedMentions: { parse: [] } });
