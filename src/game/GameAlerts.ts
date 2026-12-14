@@ -441,7 +441,9 @@ export function startGameAlerts(): void {
 			if (envelope.topic === "game.anticheat") {
 				const alert = urgentAnticheatFromKafka(envelope);
 				// keyed by player and kind: two exploiters each ping, one retrying pings once
-				if (alert) void postAnticheat(alert, ping(`anticheat:${alert.userId}:${alert.kind}`));
+				if (!alert) return;
+				const pings = Config.alerts.pingAnticheat.includes(alert.kind);
+				void postAnticheat(alert, pings ? ping(`anticheat:${alert.userId}:${alert.kind}`) : undefined);
 				return;
 			}
 
