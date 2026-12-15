@@ -1,8 +1,8 @@
 import { InteractionContextType } from "discord.js";
 import { Command, userOption } from "@/command/Command.ts";
 import { Perms } from "@/discord/Permissions.ts";
-import { linkAccount, linkByRoblox, linksByDiscord, MAX_LINKS } from "@/game/AccountLinks.ts";
-import { rewardLink } from "@/game/LinkRewards.ts";
+import { linkByRoblox, linksByDiscord, MAX_LINKS } from "@/game/AccountLinks.ts";
+import { linkVerified } from "@/game/LinkRewards.ts";
 import { resolveUser } from "@/game/RobloxUsers.ts";
 import { UserError } from "@/util/Errors.ts";
 
@@ -23,8 +23,7 @@ export const VerifyMember = new Command({
 		const member = interaction.options.getUser("member", true);
 		const user = await resolveUser(interaction.options.getString("roblox", true));
 		const previous = linkByRoblox(user.id);
-		linkAccount(member.id, user.id);
-		await rewardLink(guild, member.id, user.id, "Linked, but the Lua Circuit could not be granted");
+		await linkVerified(guild, member.id, user.id, `__${user.name}__ must be online in game to be verified.`);
 
 		const moved =
 			previous && previous.discordId !== member.id

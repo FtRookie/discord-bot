@@ -1,13 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Config } from "@/Config.ts";
-import {
-	getBlockGrants,
-	getPlayerBan,
-	getStorageGrant,
-	grantAtLeast,
-	grantBlock,
-	setPlayerBan,
-} from "@/game/Grants.ts";
+import { getBlockGrants, getPlayerBan, getStorageGrant, grantBlock, setPlayerBan } from "@/game/Grants.ts";
 import { UserError } from "@/util/Errors.ts";
 
 type Call = { url: string; method: string; auth: string | null; body: unknown };
@@ -87,33 +80,11 @@ describe("grants go straight to the database", () => {
 		expect((err as Error).message).toContain("Could not reach the database");
 	});
 
-	test("grantAtLeast raises a missing or 0 limit to 1", async () => {
-		for (const blocks of [{}, { luacircuit: 0 }]) {
-			calls = [];
-			respond(200, { playerID: "1", blocks });
-			await grantAtLeast(1, "luacircuit", 1);
-			expect(calls.map((c) => c.method)).toEqual(["GET", "PUT"]);
-			expect(calls[1]?.body).toEqual({ limit: 1 });
-		}
-	});
-
-	test("a player who has never saved has no grants, and grantAtLeast creates their row", async () => {
+	test("a player who has never saved has no grants", async () => {
 		const missing = { error: "Not found", err_type: "NOT_FOUND" };
 		respond(404, missing);
 		expect(await getBlockGrants(1)).toEqual({});
 		expect(await getStorageGrant(1)).toBe(0);
-
-		// the GET finds no row, then the PUT creates it
-		calls = [];
-		respond(404, missing);
-		const notFound = globalThis.fetch;
-		globalThis.fetch = (async (url: string, init: RequestInit) => {
-			const res = await notFound(url, init);
-			respond(200, { playerID: "1", blocks: { luacircuit: 1 } });
-			return res;
-		}) as typeof fetch;
-		expect(await grantAtLeast(1, "luacircuit", 1)).toEqual({ luacircuit: 1 });
-		expect(calls.map((c) => c.method)).toEqual(["GET", "PUT"]);
 	});
 
 	test("removing a grant from a player who has never saved says so", async () => {
@@ -121,15 +92,6 @@ describe("grants go straight to the database", () => {
 		const err = await grantBlock(1, "luacircuit").catch((e: unknown) => e);
 		expect(err).toBeInstanceOf(UserError);
 		expect((err as Error).message).toContain("no saved data");
-	});
-
-	test("grantAtLeast leaves a limit of 1 or more alone", async () => {
-		for (const limit of [1, 2, 5]) {
-			calls = [];
-			respond(200, { playerID: "1", blocks: { luacircuit: limit } });
-			expect(await grantAtLeast(1, "luacircuit", 1)).toEqual({ luacircuit: limit });
-			expect(calls.map((c) => c.method)).toEqual(["GET"]);
-		}
 	});
 });
 

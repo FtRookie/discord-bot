@@ -1,6 +1,6 @@
-import { closeCommand } from "@/game/Acks.ts";
+import { closeCommand, targetedVerdict } from "@/game/Acks.ts";
 import { backendRequest, PlayerNotFound } from "@/game/Backend.ts";
-import { createCommand, publishCommand } from "@/game/GameCommands.ts";
+import { createCommand, publishAndCollect, publishCommand } from "@/game/GameCommands.ts";
 
 type BlockLimits = { readonly [blockId: string]: number };
 
@@ -15,12 +15,6 @@ export async function grantBlock(userId: number, blockId: string, limit?: number
 			? await backendRequest<LimitsResponse>("DELETE", path)
 			: await backendRequest<LimitsResponse>("PUT", path, { limit });
 	return result.blocks;
-}
-
-export async function grantAtLeast(userId: number, blockId: string, min: number): Promise<BlockLimits> {
-	const blocks = await getBlockGrants(userId);
-	if ((blocks[blockId] ?? 0) >= min) return blocks;
-	return grantBlock(userId, blockId, min);
 }
 
 // a player who has never saved has no grants; a PUT creates their row
@@ -58,14 +52,12 @@ export async function refreshPlayer(userId: number): Promise<void> {
 	closeCommand(command.id);
 }
 
-/** A player in no server misses it. */
-export async function grantAchievement(userId: number, achievementId: string): Promise<void> {
+/** Whether a game server confirmed it; only a player in game can be granted one. Waits out the ack window */
+export async function grantAchievement(userId: number, achievementId: string): Promise<boolean> {
 	const command = createCommand("grantAchievement", { userId, achievementId });
-	await publishCommand(command).catch(() => {});
-	closeCommand(command.id);
+	const verdict = targetedVerdict(await publishAndCollect(command));
+	return verdict.kind === "acted" && verdict.outcome === "Success";
 }
-
-export const LUA_BLOCK_ID = "luacircuit";
 
 /** Kept in the player's row, which the game serves publicly: only what the banned player is shown goes in it */
 export type PlayerBan = { readonly reason: string; readonly until?: number; readonly soft: boolean };

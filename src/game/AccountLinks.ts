@@ -25,7 +25,7 @@ export const MAX_LINKS = 10;
 
 const CODE_BACKFILL_MS = 15 * 60_000; // read back on restart; the game gives each code 10 minutes
 
-type PendingCode = { robloxId: number; expiresAt: number };
+export type PendingCode = { robloxId: number; expiresAt: number };
 const pending = new Map<string, PendingCode>();
 
 const CODE = /^[A-Z0-9]{4}-[A-Z0-9]{4}$/;
@@ -61,21 +61,29 @@ export function startAccountLinks() {
 	setInterval(() => prune(Date.now()), 60_000);
 }
 
-/** The Roblox account the code was for, now linked; a Roblox account linked to another Discord account moves here */
-export function redeemCode(code: string, discordId: string): number | undefined {
+/** Removes the code, so no one else can redeem it meanwhile; `returnCode` puts it back when the link is refused */
+export function takeCode(code: string): PendingCode | undefined {
 	const entry = pending.get(code);
 	if (!entry || entry.expiresAt <= Date.now()) return undefined;
-	linkAccount(discordId, entry.robloxId);
 	pending.delete(code);
-	return entry.robloxId;
+	return entry;
 }
 
-/** Throws a UserError, and links nothing, when the Discord account already has MAX_LINKS others */
-export function linkAccount(discordId: string, robloxId: number): void {
+export function returnCode(code: string, entry: PendingCode): void {
+	pending.set(code, entry);
+}
+
+/** Throws a UserError when the Discord account already has MAX_LINKS others */
+export function assertCanLink(discordId: string, robloxId: number): void {
 	const others = linksByDiscord(discordId).filter((link) => link.robloxId !== robloxId);
 	if (others.length >= MAX_LINKS) {
 		throw new UserError(`That Discord account already has ${MAX_LINKS} Roblox accounts linked, the most allowed.`);
 	}
+}
+
+/** A Roblox account linked to another Discord account moves here */
+export function linkAccount(discordId: string, robloxId: number): void {
+	assertCanLink(discordId, robloxId);
 	db.query(
 		`INSERT INTO roblox_links (robloxId, discordId, linkedAt) VALUES (?, ?, ?)
 		ON CONFLICT(robloxId) DO UPDATE SET discordId = excluded.discordId, linkedAt = excluded.linkedAt`,

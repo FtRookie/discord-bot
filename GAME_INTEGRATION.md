@@ -81,7 +81,7 @@ record; add the v6 ranges before adding one.
 
 ### Command (bot → game, `COMMAND` topic)
 
-These commands exist today, all issued from this repo (plus `grantAchievement`, sent by `/verify`):
+These commands exist today, all issued from this repo (plus `grantAchievement`, sent by `/verify`, `/verify-member` and `/grant-achievement`):
 
 ```jsonc
 { "id": "<uuid>", "name": "restart",       "issuedAt": 1784850639123, "args": { "ttl": 60, "text": "…" } }
@@ -138,7 +138,7 @@ is listed under the picture as not drawn; re-bake to pick it up. The export dir 
 - `meshes/<id>.mesh` and `textures/<id>.png`: every mesh, decal, texture and material-picker texture those name,
   downloaded through Open Cloud.
 
-`refreshPlayer` follows a write to the database (`/blocks`, `/verify`): the server holding that player pulls the
+`refreshPlayer` follows a write to the database (`/blocks`, `/storage`, `/ban`, `/unban`): the server holding that player pulls the
 database's pending changes for them and applies them, rather than waiting for their next join. It is
 broadcast and nothing waits on its acknowledgements.
 
@@ -273,7 +273,7 @@ publish poll re-seeds on boot, so it would never be re-detected.
 | `src/game/builds/BuildRender.ts`, `BuildRenderWorker.ts` | the software renderer over `assets/builds/`, and the worker thread it runs on |
 | `scripts/bake-build-assets.ts` | `assets/builds/` from an export of the game (see "Build pictures") |
 | `src/game/GameAlerts.ts` | Kafka `game.block_content.loud`, `game.heavy_effects`, `game.lag_machine`, `game.server_stats` and `game.anticheat` → /log channel alerts: loud audio, lots of TNT or particles, and rides the game scored as lag machines (each per-player rate limited); servers with 2 or more players past `Config.alerts` thresholds (on entry, escalated after 10 min, every 30 min while it lasts, and on recovery); the database down across servers; urgent anticheat kinds. Database down, the anticheat kinds in `alerts.pingAnticheat` (not integrity kicks) and escalated performance ping `alerts.pingUserId`, once per case per 10 min |
-| `src/game/Grants.ts` | `/blocks`, `/verify` → per-block limits written to the database (`Backend.ts`), then a `refreshPlayer` broadcast; `/ban soft` and `/unban` → the player's `ban` (`{ reason, until?, soft }`, `until` in Unix ms) at `/bot/player/:id/ban`, then `refreshPlayer`. While it lasts, the game's read of the row (`GET /player/:id`) answers 403 `{ errorCode: "playerBanned", reason, until, soft }` instead, and the game kicks before the player's plot is claimed; a private server adds `?private=true`, which a soft ban lets through. An online player is kicked on `refreshPlayer`. The row is served publicly, so only the shown reason goes in it |
+| `src/game/Grants.ts` | `/blocks` → per-block limits written to the database (`Backend.ts`), then a `refreshPlayer` broadcast; `/verify` and `/verify-member` → a `grantAchievement` broadcast of `VERIFIED`, which unlocks the Lua Circuit in game; the account is linked only if a server answers `Success`, so the player must be in game; `/ban soft` and `/unban` → the player's `ban` (`{ reason, until?, soft }`, `until` in Unix ms) at `/bot/player/:id/ban`, then `refreshPlayer`. While it lasts, the game's read of the row (`GET /player/:id`) answers 403 `{ errorCode: "playerBanned", reason, until, soft }` instead, and the game kicks before the player's plot is claimed; a private server adds `?private=true`, which a soft ban lets through. An online player is kicked on `refreshPlayer`. The row is served publicly, so only the shown reason goes in it |
 | `src/game/SoftBans.ts` | The `soft_ban_log` table: each `/ban soft` and soft `/unban` with its moderator, time, expiry and both reasons, read by `/banlog` beside the Open Cloud logs, which never see a soft ban |
 | `src/game/Publish.ts` | Publish detection: `game.publish` from Kafka with its `announce`/`restart` flags and `restartText` warning; the Roblox poll as fallback, deferring to an event within 5 minutes |
 | `src/game/Restart.ts` | `restart` command → reissue check → `restartServers()`, plus pending-restart persistence and boot resume |

@@ -1,7 +1,15 @@
 import type { Guild } from "discord.js";
 import { ensureRole, VERIFIED_ROLE } from "@/discord/Permissions.ts";
-import { linksByDiscord, MAX_LINKS, normalizeCode, redeemCode } from "@/game/AccountLinks.ts";
-import { grantAchievement, grantAtLeast, LUA_BLOCK_ID, refreshPlayer } from "@/game/Grants.ts";
+import {
+	assertCanLink,
+	linkAccount,
+	linksByDiscord,
+	MAX_LINKS,
+	normalizeCode,
+	returnCode,
+	takeCode,
+} from "@/game/AccountLinks.ts";
+import { grantAchievement } from "@/game/Grants.ts";
 import { lookupNames } from "@/game/RobloxUsers.ts";
 import { UserError } from "@/util/Errors.ts";
 
@@ -11,17 +19,16 @@ export async function verifyWithCode(guild: Guild, discordId: string, input: str
 	if (!code)
 		throw new UserError("That isn't a code. It looks like `ABCD-1234`: type /verify in game chat to get one.");
 
-	const robloxId = redeemCode(code, discordId);
-	if (robloxId === undefined)
-		throw new UserError("That code is unknown or expired. Type /verify in game chat for a new one.");
+	const entry = takeCode(code);
+	if (!entry) throw new UserError("That code is unknown or expired. Type /verify in game chat for a new one.");
 
-	await rewardLink(
-		guild,
-		discordId,
-		robloxId,
-		"Your account is linked, but the Lua Circuit could not be granted",
-		"\nType /verify in game chat for a new code to try again.",
-	);
+	const { robloxId } = entry;
+	try {
+		await linkVerified(guild, discordId, robloxId, "You must be online in game to verify.");
+	} catch (err) {
+		returnCode(code, entry);
+		throw err;
+	}
 
 	const name = (await lookupNames([robloxId]).catch(() => undefined))?.get(robloxId);
 	const count = linksByDiscord(discordId).length;
@@ -31,20 +38,11 @@ export async function verifyWithCode(guild: Guild, discordId: string, input: str
 	);
 }
 
-/** What a new link brings: the Lua Circuit, the VERIFIED achievement and the Verified role; `failed` heads a grant error */
-export async function rewardLink(
-	guild: Guild,
-	discordId: string,
-	robloxId: number,
-	failed: string,
-	retry = "",
-): Promise<void> {
-	await grantAtLeast(robloxId, LUA_BLOCK_ID, 1).catch((err: unknown) => {
-		if (!(err instanceof UserError)) throw err;
-		throw new UserError(`${failed}: ${err.message}${retry}`);
-	});
-	await refreshPlayer(robloxId);
-	await grantAchievement(robloxId, "VERIFIED");
+/** Links once a game server grants VERIFIED (it unlocks the Lua Circuit), else throws `offline`; adds the Verified role */
+export async function linkVerified(guild: Guild, discordId: string, robloxId: number, offline: string): Promise<void> {
+	assertCanLink(discordId, robloxId);
+	if (!(await grantAchievement(robloxId, "VERIFIED"))) throw new UserError(offline);
+	linkAccount(discordId, robloxId);
 
 	const role = await ensureRole(guild, VERIFIED_ROLE);
 	const member = await guild.members.fetch(discordId).catch(() => null);
