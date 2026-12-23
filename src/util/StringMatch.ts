@@ -42,16 +42,20 @@ function regexBody(term: string, flags: number, wordScope: boolean): string {
 	return atoms.join(glue);
 }
 
-/** Non-overlapping hits; indices address the original message. */
+/** Non-overlapping hits; indices address the original message. A term `a|b` matches either alternative */
 export function matches(message: string, term: string, flags: number): MatchResult {
 	const wordScope = (flags & (Match.Wildcard | Match.Prefix)) !== 0;
 	const searched = flags & Match.Leet ? foldLeet(message) : message;
-	const t = (flags & Match.Leet ? foldLeet(term) : term).trim();
-	if (!t) return { hits: 0, indices: [], lengths: [] };
+	// split before folding, which reads "|" as a leet "i"
+	const alternatives = term
+		.split("|")
+		.map((alt) => (flags & Match.Leet ? foldLeet(alt) : alt).trim())
+		.filter(Boolean);
+	if (alternatives.length === 0) return { hits: 0, indices: [], lengths: [] };
 
 	const edge = "(?<![\\p{L}\\p{N}])"; // unicode-aware word edge; ASCII-only \b mishandles accents
 	const ends = (flags & Match.Normalized) !== 0 ? "[\\s\\p{P}]*" : "\\s*";
-	const b = regexBody(t, flags, wordScope);
+	const b = `(?:${alternatives.map((alt) => regexBody(alt, flags, wordScope)).join("|")})`;
 	const source =
 		flags & Match.Wildcard
 			? `${edge}${b}(?![\\p{L}\\p{N}])`

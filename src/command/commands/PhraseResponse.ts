@@ -35,7 +35,8 @@ export const PhraseResponse = new Command({
 				},
 				terms: {
 					string: {
-						description: "wildcard/prefix: space-separated words; else a phrase, or a|b for alternatives",
+						description:
+							"wildcard/prefix: space-separated words; else a phrase. a|b for alternatives in any mode",
 						required: true,
 						maxLength: 500,
 					},
