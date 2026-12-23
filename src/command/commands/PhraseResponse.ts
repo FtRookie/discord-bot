@@ -3,7 +3,7 @@ import { Command } from "@/command/Command.ts";
 import { Perms } from "@/discord/Permissions.ts";
 import { addPhraseResponse, PhraseResponses, removePhraseResponse } from "@/responses/PhraseResponses.ts";
 import { UserError } from "@/util/Errors.ts";
-import { Match, MatchPreset } from "@/util/StringMatch.ts";
+import { Match, MatchPreset, splitWordTerms } from "@/util/StringMatch.ts";
 import { formatDuration, parseDurationSeconds } from "@/util/Time.ts";
 
 const KNOWN = Object.values(Match).reduce((all, bit) => all | bit, 0);
@@ -36,7 +36,7 @@ export const PhraseResponse = new Command({
 				terms: {
 					string: {
 						description:
-							"wildcard/prefix: space-separated words; else a phrase. a|b for alternatives in any mode",
+							"wildcard/prefix: words, (a phrase) kept together; else a phrase. a|b for alternatives",
 						required: true,
 						maxLength: 500,
 					},
@@ -93,11 +93,13 @@ export const PhraseResponse = new Command({
 
 			const wordScoped = (flags & (Match.Wildcard | Match.Prefix)) !== 0;
 			const terms = wordScoped
-				? input.trim().split(/\s+/).filter(Boolean)
+				? splitWordTerms(input)
 				: input
 						.split("|")
 						.map((t) => t.trim())
 						.filter(Boolean);
+			if (!terms)
+				throw new UserError("A bracket in the terms is not closed: `(to verify)` keeps a phrase together.");
 			if (terms.length === 0) throw new UserError("Give at least one term.");
 
 			const count = interaction.options.getInteger("count") ?? (wordScoped ? terms.length : 1);

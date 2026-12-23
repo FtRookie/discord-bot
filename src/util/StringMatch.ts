@@ -74,6 +74,25 @@ export function matches(message: string, term: string, flags: number): MatchResu
 	};
 }
 
+/** Space-separated words, where `(to verify)` keeps a phrase as one word or alternative; undefined if a bracket is unclosed */
+export function splitWordTerms(input: string): string[] | undefined {
+	const terms: string[] = [];
+	let term = "";
+	let depth = 0;
+	for (const c of input) {
+		if (c === "(") depth++;
+		else if (c === ")") {
+			if (--depth < 0) return undefined;
+		} else if (/\s/.test(c) && depth === 0) {
+			if (term) terms.push(term);
+			term = "";
+		} else term += c;
+	}
+	if (depth !== 0) return undefined;
+	if (term) terms.push(term);
+	return terms.map((t) => t.replace(/\s+/g, " ").trim()).filter(Boolean);
+}
+
 export function countMatches(message: string, terms: string[], flags: number): number {
 	return terms.reduce((n, term) => n + (matches(message, term, flags).hits > 0 ? 1 : 0), 0);
 }

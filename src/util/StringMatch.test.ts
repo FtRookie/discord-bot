@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { countMatches, Match, MatchPreset, matches } from "@/util/StringMatch.ts";
+import { countMatches, Match, MatchPreset, matches, splitWordTerms } from "@/util/StringMatch.ts";
 
 test("a wildcard term a|b matches either word, and only as a whole word", () => {
 	const { wildcard } = MatchPreset;
@@ -35,4 +35,20 @@ test("with leet folding the bar still splits alternatives", () => {
 test("empty alternatives are ignored, and a bare bar matches nothing", () => {
 	expect(matches("get it", "|get|", MatchPreset.wildcard).hits).toBe(1);
 	expect(matches("get it", "|", MatchPreset.wildcard).hits).toBe(0);
+});
+
+test("brackets keep a phrase together as one word or alternative", () => {
+	expect(splitWordTerms("how get|use verify|lua|(to verify)")).toEqual(["how", "get|use", "verify|lua|to verify"]);
+	expect(splitWordTerms("(how  do I)  lua")).toEqual(["how do I", "lua"]);
+	expect(splitWordTerms("a (b")).toBeUndefined();
+	expect(splitWordTerms("a) b")).toBeUndefined();
+});
+
+test("a rule with a phrase alternative fires on the phrase, not its words apart", () => {
+	const terms = splitWordTerms("how get|use lua|(to verify)") ?? [];
+	const fires = (m: string) => countMatches(m, terms, MatchPreset.wildcard) >= terms.length;
+	expect(fires("how do I get to verify")).toBe(true);
+	expect(fires("how do I use lua")).toBe(true);
+	expect(fires("how do I get verify to work")).toBe(false);
+	expect(fires("how do I get there")).toBe(false);
 });
