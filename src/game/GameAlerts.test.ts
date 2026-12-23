@@ -10,6 +10,7 @@ import {
 	loudFromKafka,
 	PerformanceTracker,
 	PingGate,
+	reportFromKafka,
 	serverProblems,
 	statsFromKafka,
 	urgentAnticheatFromKafka,
@@ -213,5 +214,12 @@ test("a player's TNT post pings once it is the massTntPosts-th in the window, pa
 test("a confident lag machine pings its second user too", () => {
 	const { pingUserId, lagMachine } = Config.alerts;
 	expect(lagMachinePings(lagMachine.confidentScore - 1)).toEqual([pingUserId]);
-	expect(lagMachinePings(lagMachine.confidentScore)).toEqual([pingUserId, lagMachine.confidentPingUserId]);
+	expect(lagMachinePings(lagMachine.confidentScore)).toEqual([pingUserId, Config.alerts.alsoPingUserId]);
+});
+
+test("a player report reads both players, the reason and the server", () => {
+	const data = { reporterId: 1, targetId: 2, targetName: "Two", reason: "griefing", body: "broke my build" };
+	expect(reportFromKafka(envelope("game.player_report", data))).toEqual({ ...data, jobId: "job" });
+	expect(reportFromKafka(envelope("t", { ...data, targetId: undefined }))).toBeUndefined();
+	expect(reportFromKafka(envelope("t", null))).toBeUndefined();
 });

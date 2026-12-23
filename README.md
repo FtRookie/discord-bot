@@ -20,6 +20,7 @@ on Bun.
   - `/render` — render a hex string as a pixel-grid PNG
   - `/pixerialize` — the inverse: downscale an image back to a hex string
   - `/ban` · `/unban` · `/banlog` — Roblox moderation via the Open Cloud API
+  - `/ban-preset` — a ban with a set length and shown reason: Lagging Servers (1 day, soft), Harassment (1 day, soft), Inappropriate Builds (3 days); `comment` is kept privately with the reason
   - `/lookup` — pick a Discord member or type a Roblox username/ID: shows the Roblox name and ID, and for staff the account links made with `/verify` (up to 10 Roblox accounts per member)
   - `/joinhistory` — when a player is on: minutes online by hour of day and their recent sessions, from the
     game's join/leave events (kept in the bot's database; Kafka holds only the last 30 days)

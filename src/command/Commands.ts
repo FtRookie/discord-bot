@@ -2,6 +2,7 @@ import type { Command } from "@/command/Command.ts";
 import { Announce } from "@/command/commands/moderation/Announce.ts";
 import { Ban } from "@/command/commands/moderation/Ban.ts";
 import { Banlog } from "@/command/commands/moderation/Banlog.ts";
+import { BanPreset } from "@/command/commands/moderation/BanPreset.ts";
 import { Blocks } from "@/command/commands/moderation/Blocks.ts";
 import { Builds } from "@/command/commands/moderation/Builds.ts";
 import { Detect } from "@/command/commands/moderation/Detect.ts";
@@ -33,6 +34,7 @@ export const Commands = [
 	PhraseResponse,
 	Announce,
 	Ban,
+	BanPreset,
 	Kick,
 	Smite,
 	Message,

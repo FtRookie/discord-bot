@@ -75,6 +75,29 @@ export function lagRideFromKafka(envelope: KafkaEnvelope): LagRideAlert | undefi
 	return { userId: data.userId, score, kind: data.kind, count, kinds, jobId: envelope.server?.jobId };
 }
 
+type PlayerReport = {
+	reporterId: number;
+	targetId: number;
+	targetName: string;
+	reason: string;
+	body: string;
+	jobId?: string;
+};
+
+export function reportFromKafka(envelope: KafkaEnvelope): PlayerReport | undefined {
+	const data = envelope.data as Record<string, unknown> | null;
+	if (typeof data?.reporterId !== "number" || typeof data.targetId !== "number") return undefined;
+	const text = (v: unknown) => (typeof v === "string" ? v : "");
+	return {
+		reporterId: data.reporterId,
+		targetId: data.targetId,
+		targetName: text(data.targetName),
+		reason: text(data.reason),
+		body: text(data.body),
+		jobId: envelope.server?.jobId,
+	};
+}
+
 type ServerStats = {
 	jobId: string;
 	players?: number;
@@ -226,14 +249,16 @@ export const isMassTnt = (alert: HeavyEffectAlert, posts: number): boolean =>
 /** Who a lag machine post pings, once its case is past the cooldown */
 export const lagMachinePings = (score: number): string[] => [
 	Config.alerts.pingUserId,
-	...(score >= Config.alerts.lagMachine.confidentScore ? [Config.alerts.lagMachine.confidentPingUserId] : []),
+	...(score >= Config.alerts.lagMachine.confidentScore ? [Config.alerts.alsoPingUserId] : []),
 ];
+
+const REPORT_PINGS = [Config.alerts.pingUserId, Config.alerts.alsoPingUserId];
 
 const ASSET_URL = "https://create.roblox.com/store/asset/";
 
-const playerLine = async (userId: number) => {
+const playerLine = async (userId: number, label = "Player") => {
 	const name = (await lookupNames([userId])).get(userId) ?? "unknown";
-	return `**Player:** __${name}__ (\`${userId}\`)`;
+	return `**${label}:** __${name}__ (\`${userId}\`)`;
 };
 
 async function postLoud(alert: LoudAlert): Promise<void> {
@@ -262,6 +287,22 @@ async function postHeavyEffect(alert: HeavyEffectAlert, posts: number, ping?: st
 			...(alert.jobId ? [`**Server:** \`${alert.jobId}\``] : []),
 		],
 		undefined,
+		ping,
+	);
+}
+
+async function postReport(report: PlayerReport, ping?: string[]): Promise<void> {
+	await logEvent(
+		"Player report",
+		LogColor.Warning,
+		[
+			await playerLine(report.targetId, "Against"),
+			...(report.targetName ? [`-# in game as ${report.targetName}`] : []),
+			await playerLine(report.reporterId, "By"),
+			`**Reason:** ${report.reason || "none given"}`,
+			...(report.jobId ? [`**Server:** \`${report.jobId}\``] : []),
+		],
+		report.body,
 		ping,
 	);
 }
@@ -427,7 +468,14 @@ export function startGameAlerts(): void {
 	const ping = (key: string) => (pings.allow(key, Date.now()) ? Config.alerts.pingUserId : undefined);
 
 	kafkaSubscribe(
-		["game.block_content.loud", "game.heavy_effects", "game.lag_machine", "game.server_stats", "game.anticheat"],
+		[
+			"game.block_content.loud",
+			"game.heavy_effects",
+			"game.lag_machine",
+			"game.server_stats",
+			"game.anticheat",
+			"game.player_report",
+		],
 		(envelope) => {
 			if (!firstTime(envelope.eventId)) return;
 
@@ -459,6 +507,13 @@ export function startGameAlerts(): void {
 				if (heavyPosts.peek(key).count >= Config.alerts.heavyPerPlayer) return;
 				heavyPosts.hit(key);
 				void postLagRide(alert);
+				return;
+			}
+
+			if (envelope.topic === "game.player_report") {
+				const report = reportFromKafka(envelope);
+				// the game takes at most 3 reports per player per 10 min; pinged once per reporter per cooldown
+				if (report) void postReport(report, ping(`report:${report.reporterId}`) ? REPORT_PINGS : undefined);
 				return;
 			}
 
