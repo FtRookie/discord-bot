@@ -10,6 +10,7 @@ import {
 	takeCode,
 } from "@/game/AccountLinks.ts";
 import { grantAchievement } from "@/game/Grants.ts";
+import { grantOrOweVerified, settleVerified } from "@/game/OwedVerified.ts";
 import { lookupNames } from "@/game/RobloxUsers.ts";
 import { UserError } from "@/util/Errors.ts";
 
@@ -24,11 +25,16 @@ export async function verifyWithCode(guild: Guild, discordId: string, input: str
 
 	const { robloxId } = entry;
 	try {
-		await linkVerified(guild, discordId, robloxId, "You must be online in game to verify.");
+		assertCanLink(discordId, robloxId);
+		if (!(await grantAchievement(robloxId, "VERIFIED")))
+			throw new UserError("You must be online in game to verify.");
+		linkAccount(discordId, robloxId);
 	} catch (err) {
 		returnCode(code, entry);
 		throw err;
 	}
+	settleVerified(robloxId);
+	await addVerifiedRole(guild, discordId);
 
 	const name = (await lookupNames([robloxId]).catch(() => undefined))?.get(robloxId);
 	const count = linksByDiscord(discordId).length;
@@ -38,12 +44,14 @@ export async function verifyWithCode(guild: Guild, discordId: string, input: str
 	);
 }
 
-/** Links once a game server grants VERIFIED (it unlocks the Lua Circuit), else throws `offline`; adds the Verified role */
-export async function linkVerified(guild: Guild, discordId: string, robloxId: number, offline: string): Promise<void> {
-	assertCanLink(discordId, robloxId);
-	if (!(await grantAchievement(robloxId, "VERIFIED"))) throw new UserError(offline);
+/** Links whether or not the player is in game; false when VERIFIED, which unlocks the Lua Circuit, waits for a join */
+export async function forceLink(guild: Guild, discordId: string, robloxId: number): Promise<boolean> {
 	linkAccount(discordId, robloxId);
+	await addVerifiedRole(guild, discordId);
+	return grantOrOweVerified(robloxId);
+}
 
+async function addVerifiedRole(guild: Guild, discordId: string): Promise<void> {
 	const role = await ensureRole(guild, VERIFIED_ROLE);
 	const member = await guild.members.fetch(discordId).catch(() => null);
 	if (role && member) await member.roles.add(role.id).catch(() => {});

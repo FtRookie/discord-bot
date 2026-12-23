@@ -163,6 +163,7 @@ const SCHEMAS: Record<string, TSchema> = {
 		players: t.Integer(),
 		maxPlayers: t.Integer(),
 		memoryMb: t.Number(),
+		luauHeapMb: t.Optional(t.Number()),
 		physicsFpsMean: t.Optional(t.Number()),
 		physicsFpsMin: t.Optional(t.Number()),
 		fpsLow1Percent: t.Optional(t.Number()),

@@ -203,7 +203,13 @@ const LAYOUTS: Record<string, (data: Data, lookups: FeedLookups) => Layout> = {
 			lines: [
 				row("Players", `${d.players} / ${d.maxPlayers}`),
 				row("Physics fps", fps.join(", ")),
-				row("Memory", typeof d.memoryMb === "number" ? `${d.memoryMb.toFixed(0)} MB` : undefined),
+				row(
+					"Memory",
+					typeof d.memoryMb === "number"
+						? `${d.memoryMb.toFixed(0)} MB` +
+								(typeof d.luauHeapMb === "number" ? `, Luau heap ${d.luauHeapMb} MB` : "")
+						: undefined,
+				),
 				row(
 					"Ping",
 					typeof d.pingMsMedian === "number"

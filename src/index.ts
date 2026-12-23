@@ -17,6 +17,7 @@ import { relayChat } from "@/game/FeedChat.ts";
 import { startGameAlerts } from "@/game/GameAlerts.ts";
 import { startGameChannel } from "@/game/GameChannel.ts";
 import { startKafkaFeeds } from "@/game/KafkaFeeds.ts";
+import { startOwedVerified } from "@/game/OwedVerified.ts";
 import { startPlayerSessions } from "@/game/PlayerSessions.ts";
 import { startWatchers } from "@/game/Publish.ts";
 import { respondToMessage } from "@/responses/MessageResponder.ts";
@@ -49,6 +50,7 @@ client.once(Events.ClientReady, async (c) => {
 	start("Kafka acks", startKafkaAcks);
 	start("account links", startAccountLinks);
 	start("player sessions", startPlayerSessions);
+	start("owed verifications", startOwedVerified);
 	start("game alerts", startGameAlerts);
 	start("kafka feeds", () => startKafkaFeeds(client));
 	start("reminders", () => startReminders(client));

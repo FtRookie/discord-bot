@@ -219,6 +219,16 @@ export class PingGate {
 	}
 }
 
+/** Whether a player's TNT post, the `posts`th in the window, is mass TNT again and again */
+export const isMassTnt = (alert: HeavyEffectAlert, posts: number): boolean =>
+	alert.kind === "tnt" && posts >= Config.alerts.massTntPosts;
+
+/** Who a lag machine post pings, once its case is past the cooldown */
+export const lagMachinePings = (score: number): string[] => [
+	Config.alerts.pingUserId,
+	...(score >= Config.alerts.lagMachine.confidentScore ? [Config.alerts.lagMachine.confidentPingUserId] : []),
+];
+
 const ASSET_URL = "https://create.roblox.com/store/asset/";
 
 const playerLine = async (userId: number) => {
@@ -236,16 +246,24 @@ async function postLoud(alert: LoudAlert): Promise<void> {
 	]);
 }
 
-async function postHeavyEffect(alert: HeavyEffectAlert): Promise<void> {
+async function postHeavyEffect(alert: HeavyEffectAlert, posts: number, ping?: string): Promise<void> {
 	const amount =
 		alert.kind === "tnt"
 			? `**TNT detonated:** ${alert.count}${alert.seconds === undefined ? "" : ` in ${alert.seconds} s`}`
 			: `**Particles alive:** about ${alert.count.toLocaleString("en-US")}${alert.emitters === undefined ? "" : ` from ${alert.emitters} emitter(s)`}`;
-	await logEvent(alert.kind === "tnt" ? "Lots of TNT" : "Lots of particles", LogColor.Warning, [
-		await playerLine(alert.userId),
-		amount,
-		...(alert.jobId ? [`**Server:** \`${alert.jobId}\``] : []),
-	]);
+	const repeated = isMassTnt(alert, posts);
+	await logEvent(
+		repeated ? "Lots of TNT, again and again" : alert.kind === "tnt" ? "Lots of TNT" : "Lots of particles",
+		repeated ? LogColor.Alert : LogColor.Warning,
+		[
+			await playerLine(alert.userId),
+			amount,
+			...(repeated ? [`**Posts:** ${posts} in ${Config.alerts.heavyWindowMs / 60_000} min`] : []),
+			...(alert.jobId ? [`**Server:** \`${alert.jobId}\``] : []),
+		],
+		undefined,
+		ping,
+	);
 }
 
 async function postLagRide(alert: LagRideAlert): Promise<void> {
@@ -330,7 +348,7 @@ async function postAnticheat(alert: AnticheatAlert, ping?: string): Promise<void
 
 const RENDER_TIMEOUT_MS = 60_000;
 
-async function postLagMachine(jobId: string, server: string, machine: LagMachine, ping?: string): Promise<void> {
+async function postLagMachine(jobId: string, server: string, machine: LagMachine, ping?: string[]): Promise<void> {
 	const { plot, score, count, kind, kinds } = machine;
 	const render = await renderPlot(plot, AbortSignal.timeout(RENDER_TIMEOUT_MS)).catch((err: unknown) => ({
 		error: String(err),
@@ -345,7 +363,7 @@ async function postLagMachine(jobId: string, server: string, machine: LagMachine
 			"```",
 			...kindLines(plot.blocks, 1500),
 			"```",
-			`-# Score ${Math.round(score)} (${count} ${kind} over ${kinds} kinds); flagged from ${Config.alerts.lagMachine.minScore}`,
+			`-# Score ${Math.round(score)} (${count} ${kind} over ${kinds} kinds); flagged from ${Config.alerts.lagMachine.minScore}, confident from ${Config.alerts.lagMachine.confidentScore}`,
 		],
 		undefined,
 		ping,
@@ -378,7 +396,12 @@ async function checkLagMachines(stats: ServerStats, ping: (key: string) => strin
 		const { kind, machines } = await findLagMachines(jobId);
 		const server = ` [${kind ?? "kind unknown"}, ${players} players]`;
 		for (const machine of machines.filter((m) => isNewBuild(jobId, m)))
-			await postLagMachine(jobId, server, machine, ping(`lagmachine:${jobId}:${machine.plot.ownerId}`));
+			await postLagMachine(
+				jobId,
+				server,
+				machine,
+				ping(`lagmachine:${jobId}:${machine.plot.ownerId}`) ? lagMachinePings(machine.score) : undefined,
+			);
 	} catch (err) {
 		console.error(`[alerts] scanning ${jobId} for lag machines failed:`, err);
 	} finally {
@@ -423,8 +446,9 @@ export function startGameAlerts(): void {
 				if (!alert) return;
 				const key = `${alert.userId}:${alert.kind}`;
 				if (heavyPosts.peek(key).count >= Config.alerts.heavyPerPlayer) return;
-				heavyPosts.hit(key);
-				void postHeavyEffect(alert);
+				const { count } = heavyPosts.hit(key);
+				const repeated = isMassTnt(alert, count) ? ping(`tnt:${alert.userId}`) : undefined;
+				void postHeavyEffect(alert, count, repeated);
 				return;
 			}
 

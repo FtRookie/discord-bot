@@ -2,7 +2,7 @@ import { InteractionContextType } from "discord.js";
 import { Command, userOption } from "@/command/Command.ts";
 import { Perms } from "@/discord/Permissions.ts";
 import { linkByRoblox, linksByDiscord, MAX_LINKS } from "@/game/AccountLinks.ts";
-import { linkVerified } from "@/game/LinkRewards.ts";
+import { forceLink } from "@/game/LinkRewards.ts";
 import { resolveUser } from "@/game/RobloxUsers.ts";
 import { UserError } from "@/util/Errors.ts";
 
@@ -23,7 +23,7 @@ export const VerifyMember = new Command({
 		const member = interaction.options.getUser("member", true);
 		const user = await resolveUser(interaction.options.getString("roblox", true));
 		const previous = linkByRoblox(user.id);
-		await linkVerified(guild, member.id, user.id, `__${user.name}__ must be online in game to be verified.`);
+		const granted = await forceLink(guild, member.id, user.id);
 
 		const moved =
 			previous && previous.discordId !== member.id
@@ -31,7 +31,7 @@ export const VerifyMember = new Command({
 				: "";
 		await interaction.editReply({
 			content:
-				`**Linked** <@${member.id}> to __${user.name}__ (\`${user.id}\`), and they can place the Lua Circuit.` +
+				`**Linked** <@${member.id}> to __${user.name}__ (\`${user.id}\`). ${granted ? "They can place the Lua Circuit." : "They'll get the Lua Circuit when they next join."}` +
 				`\n-# ${linksByDiscord(member.id).length} of ${MAX_LINKS} Roblox accounts linked to them.${moved}`,
 			allowedMentions: { parse: [] },
 		});

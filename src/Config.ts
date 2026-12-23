@@ -64,6 +64,7 @@ export const Config = {
 		loudWindowMs: 10 * 60 * 1000,
 		// game.heavy_effects: the game sends a player's TNT or particles once past its own limit, at most once a minute
 		heavyPerPlayer: 3, // posts per player and kind per window
+		massTntPosts: 3, // a player's TNT post that makes this many in the window pings; at most heavyPerPlayer, past which none post
 		heavyWindowMs: 10 * 60 * 1000,
 		// game.server_stats, sent every 60s per server: a server is in trouble past any of these
 		slowSeconds: 5, // seconds of the last minute spent in server frames under 20 fps; a short burst stays under it
@@ -71,7 +72,8 @@ export const Config = {
 		minUptimeMinutes: 3, // a server's first minutes are slow on any server
 		remindMs: 30 * 60 * 1000, // a server still in trouble is posted again this often
 		forgetMs: 5 * 60 * 1000, // a server with no stats this long has shut down; its state is dropped
-		// pinged for the database down, an anticheat kind in pingAnticheat, and performance low for escalateMs
+		// pinged for the database down, an anticheat kind in pingAnticheat, performance low for escalateMs, a lag machine
+		// and repeated mass TNT
 		pingUserId: "484529511468236802",
 		pingCooldownMs: 10 * 60 * 1000, // per case, so a burst still posts every event but pings once
 		escalateMs: 10 * 60 * 1000, // ten straight minutes of stats in trouble, not one bad report
@@ -86,6 +88,8 @@ export const Config = {
 		lagMachine: {
 			// on 2026-12-08 every confirmed lag machine scored 95 or more, and 576 normal saves 40 or less
 			minScore: 50,
+			confidentScore: 95,
+			confidentPingUserId: "615709901292830720", // pinged as well, from confidentScore
 		},
 	},
 

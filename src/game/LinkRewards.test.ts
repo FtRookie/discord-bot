@@ -3,7 +3,8 @@ import type { Guild } from "discord.js";
 import { Config } from "@/Config.ts";
 import { linkAccount, linkByRoblox, returnCode, takeCode } from "@/game/AccountLinks.ts";
 import { type CommandAck, recordAck } from "@/game/Acks.ts";
-import { verifyWithCode } from "@/game/LinkRewards.ts";
+import { forceLink, verifyWithCode } from "@/game/LinkRewards.ts";
+import { deliverOwed, isOwed, settleVerified } from "@/game/OwedVerified.ts";
 import { db } from "@/util/Database.ts";
 
 const ROBLOX_ID = -77;
@@ -30,7 +31,10 @@ function servers(...outcomes: CommandAck["outcome"][]) {
 	}) as typeof fetch;
 }
 
-const unlink = () => db.query("DELETE FROM roblox_links WHERE robloxId = ?").run(ROBLOX_ID);
+const unlink = () => {
+	db.query("DELETE FROM roblox_links WHERE robloxId = ?").run(ROBLOX_ID);
+	settleVerified(ROBLOX_ID);
+};
 
 beforeEach(() => {
 	unlink();
@@ -70,4 +74,52 @@ test("a server granting the achievement links the account and uses up the code",
 	expect(await verifyWithCode(guild, "1", CODE)).toContain("**Linked**");
 	expect(linkByRoblox(ROBLOX_ID)?.discordId).toBe("1");
 	expect(takeCode(CODE)).toBeUndefined();
+});
+
+test("a forced link of a player in game owes nothing", async () => {
+	servers("Success");
+	expect(await forceLink(guild, "1", ROBLOX_ID)).toBe(true);
+	expect(isOwed(ROBLOX_ID)).toBe(false);
+});
+
+test("a forced link of an offline player is owed VERIFIED until a server confirms it", async () => {
+	servers("Nothing");
+	expect(await forceLink(guild, "1", ROBLOX_ID)).toBe(false);
+	expect(linkByRoblox(ROBLOX_ID)?.discordId).toBe("1");
+
+	await deliverOwed(ROBLOX_ID, [0, 0]);
+	expect(isOwed(ROBLOX_ID)).toBe(true);
+
+	// still loading on the first attempt
+	const delivered = deliverOwed(ROBLOX_ID, [0, 50]);
+	await Bun.sleep(40);
+	servers("Success");
+	await delivered;
+	expect(isOwed(ROBLOX_ID)).toBe(false);
+});
+
+test("a command that can't be sent leaves it owed", async () => {
+	globalThis.fetch = (async () => {
+		throw new Error("Unable to connect");
+	}) as unknown as typeof fetch;
+	expect(await forceLink(guild, "1", ROBLOX_ID)).toBe(false);
+	expect(isOwed(ROBLOX_ID)).toBe(true);
+});
+
+test("a rejoin replaces the delivery before it, and an unlinked account is owed nothing", async () => {
+	servers("Nothing");
+	await forceLink(guild, "1", ROBLOX_ID);
+	servers("Success");
+	const first = deliverOwed(ROBLOX_ID, [10]);
+	const second = deliverOwed(ROBLOX_ID, [60]);
+	await first;
+	expect(isOwed(ROBLOX_ID)).toBe(true);
+	await second;
+	expect(isOwed(ROBLOX_ID)).toBe(false);
+
+	servers("Nothing");
+	await forceLink(guild, "1", ROBLOX_ID);
+	db.query("DELETE FROM roblox_links WHERE robloxId = ?").run(ROBLOX_ID);
+	await deliverOwed(ROBLOX_ID, [0]);
+	expect(isOwed(ROBLOX_ID)).toBe(false);
 });

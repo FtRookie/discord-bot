@@ -66,19 +66,20 @@ export function buttons(authorId: string | undefined, jump?: string, jumpLabel =
 export async function log(
 	embed: EmbedBuilder,
 	components: ActionRowBuilder<ButtonBuilder>[] = [],
-	ping?: string,
+	ping?: string | readonly string[],
 	files: AttachmentBuilder[] = [],
 ): Promise<void> {
 	if (!channelId || !client) return;
+	const pinged = ping === undefined ? [] : typeof ping === "string" ? [ping] : [...ping];
 	try {
 		const channel = await client.channels.fetch(channelId);
 		if (!channel?.isSendable()) throw new Error("not a channel the bot can send to");
 		await channel.send({
-			content: ping ? `<@${ping}>` : undefined,
+			content: pinged.length > 0 ? pinged.map((id) => `<@${id}>`).join(" ") : undefined,
 			embeds: [embed],
 			components,
 			files,
-			allowedMentions: { parse: [], users: ping ? [ping] : [] },
+			allowedMentions: { parse: [], users: pinged },
 		});
 	} catch (err) {
 		console.error(`[log] posting to ${channelId} failed:`, err);
@@ -107,7 +108,7 @@ export async function logEvent(
 	color: number,
 	lines: string[],
 	detail?: string,
-	ping?: string,
+	ping?: string | readonly string[],
 	png?: Uint8Array,
 ): Promise<void> {
 	const parts = [...lines];

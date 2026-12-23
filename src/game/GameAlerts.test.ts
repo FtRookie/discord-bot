@@ -3,7 +3,9 @@ import { Config } from "@/Config.ts";
 import {
 	DatabaseTracker,
 	heavyEffectFromKafka,
+	isMassTnt,
 	judgedForPerformance,
+	lagMachinePings,
 	lagRideFromKafka,
 	loudFromKafka,
 	PerformanceTracker,
@@ -197,4 +199,19 @@ test("a case pings once per cooldown, each case on its own", () => {
 	expect(gate.allow("database", 1)).toBe(false);
 	expect(gate.allow("anticheat:7:admin_remote", 1)).toBe(true);
 	expect(gate.allow("database", Config.alerts.pingCooldownMs)).toBe(true);
+});
+
+test("a player's TNT post pings once it is the massTntPosts-th in the window, particles never", () => {
+	const tnt = { userId: 1, kind: "tnt" as const, count: 30, seconds: 10 };
+	const { massTntPosts, heavyPerPlayer } = Config.alerts;
+	expect(massTntPosts).toBeLessThanOrEqual(heavyPerPlayer);
+	expect(isMassTnt(tnt, massTntPosts - 1)).toBe(false);
+	expect(isMassTnt(tnt, massTntPosts)).toBe(true);
+	expect(isMassTnt({ ...tnt, kind: "particles", count: 25000 }, massTntPosts)).toBe(false);
+});
+
+test("a confident lag machine pings its second user too", () => {
+	const { pingUserId, lagMachine } = Config.alerts;
+	expect(lagMachinePings(lagMachine.confidentScore - 1)).toEqual([pingUserId]);
+	expect(lagMachinePings(lagMachine.confidentScore)).toEqual([pingUserId, lagMachine.confidentPingUserId]);
 });
