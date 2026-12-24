@@ -23,6 +23,8 @@ const PLAYTIME_DAYS = 30;
 const REASON_CHARS = 1000; // Discord's cap on an embed field value is 1,024
 
 const profileUrl = (id: number) => `https://www.roblox.com/users/${id}/profile`;
+// the ID stays plain code, not link text, so a phone can copy it; the link sits beside it
+const idAndProfile = (id: number) => `\`${id}\` · [Profile](${profileUrl(id)})`;
 const shownName = (user: RobloxUser) =>
 	user.displayName && user.displayName !== user.name ? `${user.displayName} (@${user.name})` : user.name;
 const field = (name: string, value: string, inline = true): APIEmbedField => ({ name, value, inline });
@@ -85,7 +87,7 @@ async function userEmbed(user: RobloxUser, staff: boolean): Promise<EmbedBuilder
 		.setTitle(shownName(user))
 		.setURL(profileUrl(user.id))
 		.setColor(LogColor.Info)
-		.addFields(field("User ID", `\`${user.id}\``));
+		.addFields(field("User ID", idAndProfile(user.id)));
 	if (avatar) embed.setThumbnail(avatar);
 	if (created !== undefined) embed.addFields(field("Account made", when(created, "R")));
 	if (!staff) return embed;
@@ -121,7 +123,7 @@ async function memberEmbed(member: User): Promise<EmbedBuilder> {
 			const where = online ? `\nOnline on \`${online.jobId}\`` : "";
 			return field(
 				user ? shownName(user) : String(link.robloxId),
-				`[\`${link.robloxId}\`](${profileUrl(link.robloxId)}) · ${linkedAt(link)}${where}`,
+				`${idAndProfile(link.robloxId)} · ${linkedAt(link)}${where}`,
 				false,
 			);
 		}),
@@ -149,20 +151,14 @@ export const Lookup = new Command({
 		if (!can(caller, Perms.Unlimited)) rateLimit(caller);
 
 		let embed: EmbedBuilder;
-		let robloxIds: number[];
 		if (!member) {
 			if (!input) throw new UserError("Give a member, or a Roblox username or user ID.");
-			const user = await resolveUser(input);
-			embed = await userEmbed(user, seesLinks(caller));
-			robloxIds = [user.id];
+			embed = await userEmbed(await resolveUser(input), seesLinks(caller));
 		} else {
 			if (!seesLinks(caller)) throw new UserError("Only staff can look up account links.");
 			embed = await memberEmbed(member);
-			robloxIds = linksByDiscord(member.id).map((link) => link.robloxId);
 		}
-		// outside the embed, so a phone can long-press it to copy; the angle brackets stop Discord previewing it
-		const content = robloxIds.map((id) => `<${profileUrl(id)}>`).join("\n") || undefined;
-		await interaction.editReply({ content, embeds: [embed], allowedMentions: { parse: [] } });
+		await interaction.editReply({ embeds: [embed], allowedMentions: { parse: [] } });
 	},
 });
 
