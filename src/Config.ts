@@ -64,7 +64,7 @@ export const Config = {
 		loudWindowMs: 10 * 60 * 1000,
 		// game.heavy_effects: the game sends a player's TNT or particles once past its own limit, at most once a minute
 		heavyPerPlayer: 3, // posts per player and kind per window
-		massTntPosts: 3, // a player's TNT post that makes this many in the window pings; at most heavyPerPlayer, past which none post
+		massTntPosts: 6, // a player's TNT post that makes this many in the window pings; at most heavyPerPlayer, past which none post
 		heavyWindowMs: 10 * 60 * 1000,
 		// game.server_stats, sent every 60s per server: a server is in trouble past any of these
 		slowSeconds: 5, // seconds of the last minute spent in server frames under 20 fps; a short burst stays under it
