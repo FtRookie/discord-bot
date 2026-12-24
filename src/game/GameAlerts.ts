@@ -2,6 +2,7 @@ import { Config } from "@/Config.ts";
 import { LogColor, logEvent } from "@/discord/Log.ts";
 import { kindCounts, kindLines } from "@/game/builds/BlockKinds.ts";
 import { renderPlot } from "@/game/builds/RenderPlot.ts";
+import { probeServerKind } from "@/game/GameCommands.ts";
 import { type KafkaEnvelope, kafkaSubscribe } from "@/game/Kafka.ts";
 import { findLagMachines, type LagMachine } from "@/game/LagMachines.ts";
 import { lookupNames } from "@/game/RobloxUsers.ts";
@@ -242,9 +243,14 @@ export class PingGate {
 	}
 }
 
-/** Whether a player's TNT post, the `posts`th in the window, is mass TNT again and again */
-export const isMassTnt = (alert: HeavyEffectAlert, posts: number): boolean =>
-	alert.kind === "tnt" && posts >= Config.alerts.massTntPosts;
+/** Whether a player's TNT report, the `reports`th in the window, is mass TNT again and again */
+export const isMassTnt = (alert: HeavyEffectAlert, reports: number): boolean =>
+	alert.kind === "tnt" && reports >= Config.alerts.massTnt.reports;
+
+const onlyOffPrivate = async (jobId: string | undefined, post: () => Promise<void>): Promise<void> => {
+	if (jobId && (await probeServerKind(jobId)) === "private") return;
+	await post();
+};
 
 /** Who a lag machine post pings, once its case is past the cooldown */
 export const lagMachinePings = (score: number): string[] => [
@@ -271,19 +277,19 @@ async function postLoud(alert: LoudAlert): Promise<void> {
 	]);
 }
 
-async function postHeavyEffect(alert: HeavyEffectAlert, posts: number, ping?: string): Promise<void> {
+async function postHeavyEffect(alert: HeavyEffectAlert, massReports?: number, ping?: string): Promise<void> {
 	const amount =
 		alert.kind === "tnt"
 			? `**TNT detonated:** ${alert.count}${alert.seconds === undefined ? "" : ` in ${alert.seconds} s`}`
 			: `**Particles alive:** about ${alert.count.toLocaleString("en-US")}${alert.emitters === undefined ? "" : ` from ${alert.emitters} emitter(s)`}`;
-	const repeated = isMassTnt(alert, posts);
+	const repeated = massReports !== undefined;
 	await logEvent(
 		repeated ? "Lots of TNT, again and again" : alert.kind === "tnt" ? "Lots of TNT" : "Lots of particles",
 		repeated ? LogColor.Alert : LogColor.Warning,
 		[
 			await playerLine(alert.userId),
 			amount,
-			...(repeated ? [`**Posts:** ${posts} in ${Config.alerts.heavyWindowMs / 60_000} min`] : []),
+			...(repeated ? [`**Reports:** ${massReports} in ${Config.alerts.massTnt.windowMs / 60_000} min`] : []),
 			...(alert.jobId ? [`**Server:** \`${alert.jobId}\``] : []),
 		],
 		undefined,
@@ -428,13 +434,14 @@ function isNewBuild(jobId: string, machine: LagMachine): boolean {
 	return true;
 }
 
-// a server that starts struggling has its builds scored, once at a time; private and solo servers lag nobody else
+// a server that starts struggling has its builds scored, once at a time; solo servers lag nobody else
 async function checkLagMachines(stats: ServerStats, ping: (key: string) => string | undefined): Promise<void> {
 	const { jobId, players } = stats;
 	if (players === undefined || players < 2 || scanning.has(jobId)) return;
 	scanning.add(jobId);
 	try {
 		const { kind, machines } = await findLagMachines(jobId);
+		if (kind === "private") return;
 		const server = ` [${kind ?? "kind unknown"}, ${players} players]`;
 		for (const machine of machines.filter((m) => isNewBuild(jobId, m)))
 			await postLagMachine(
@@ -462,6 +469,7 @@ const firstTime = (eventId: string) => {
 export function startGameAlerts(): void {
 	const loudPosts = new RateWindow(Config.alerts.loudWindowMs);
 	const heavyPosts = new RateWindow(Config.alerts.heavyWindowMs);
+	const tntReports = new RateWindow(Config.alerts.massTnt.windowMs);
 	const performance = new PerformanceTracker();
 	const database = new DatabaseTracker();
 	const pings = new PingGate();
@@ -492,28 +500,36 @@ export function startGameAlerts(): void {
 			if (envelope.topic === "game.heavy_effects") {
 				const alert = heavyEffectFromKafka(envelope);
 				if (!alert) return;
-				const key = `${alert.userId}:${alert.kind}`;
-				if (heavyPosts.peek(key).count >= Config.alerts.heavyPerPlayer) return;
-				const { count } = heavyPosts.hit(key);
-				const repeated = isMassTnt(alert, count) ? ping(`tnt:${alert.userId}`) : undefined;
-				void postHeavyEffect(alert, count, repeated);
+				void onlyOffPrivate(alert.jobId, async () => {
+					const reports = alert.kind === "tnt" ? tntReports.hit(String(alert.userId)).count : 0;
+					const repeated = isMassTnt(alert, reports) ? ping(`tnt:${alert.userId}`) : undefined;
+					const key = `${alert.userId}:${alert.kind}`;
+					if (!repeated && heavyPosts.peek(key).count >= Config.alerts.heavyPerPlayer) return;
+					heavyPosts.hit(key);
+					await postHeavyEffect(alert, repeated ? reports : undefined, repeated);
+				});
 				return;
 			}
 
 			if (envelope.topic === "game.lag_machine") {
 				const alert = lagRideFromKafka(envelope);
 				if (!alert) return;
-				const key = `${alert.userId}:lag`;
-				if (heavyPosts.peek(key).count >= Config.alerts.heavyPerPlayer) return;
-				heavyPosts.hit(key);
-				void postLagRide(alert);
+				void onlyOffPrivate(alert.jobId, async () => {
+					const key = `${alert.userId}:lag`;
+					if (heavyPosts.peek(key).count >= Config.alerts.heavyPerPlayer) return;
+					heavyPosts.hit(key);
+					await postLagRide(alert);
+				});
 				return;
 			}
 
 			if (envelope.topic === "game.player_report") {
 				const report = reportFromKafka(envelope);
 				// the game takes at most 3 reports per player per 10 min; pinged once per reporter per cooldown
-				if (report) void postReport(report, ping(`report:${report.reporterId}`) ? REPORT_PINGS : undefined);
+				if (report)
+					void onlyOffPrivate(report.jobId, () =>
+						postReport(report, ping(`report:${report.reporterId}`) ? REPORT_PINGS : undefined),
+					);
 				return;
 			}
 
@@ -522,7 +538,9 @@ export function startGameAlerts(): void {
 				// keyed by player and kind: two exploiters each ping, one retrying pings once
 				if (!alert) return;
 				const pings = Config.alerts.pingAnticheat.includes(alert.kind);
-				void postAnticheat(alert, pings ? ping(`anticheat:${alert.userId}:${alert.kind}`) : undefined);
+				void onlyOffPrivate(alert.jobId, () =>
+					postAnticheat(alert, pings ? ping(`anticheat:${alert.userId}:${alert.kind}`) : undefined),
+				);
 				return;
 			}
 
@@ -543,11 +561,12 @@ export function startGameAlerts(): void {
 			if (!judgedForPerformance(stats)) return;
 			const problems = serverProblems(stats);
 			const transition = performance.update(stats.jobId, problems.length > 0, now);
-			if (transition) {
-				const notify = transition === "escalate" ? ping(`performance:${stats.jobId}`) : undefined;
-				void postPerformance(stats, transition, problems, notify);
-				if (transition === "start") void checkLagMachines(stats, ping);
-			}
+			if (transition)
+				void onlyOffPrivate(stats.jobId, async () => {
+					const notify = transition === "escalate" ? ping(`performance:${stats.jobId}`) : undefined;
+					await postPerformance(stats, transition, problems, notify);
+					if (transition === "start") await checkLagMachines(stats, ping);
+				});
 		},
 	);
 }

@@ -8,7 +8,7 @@ import {
 	ThreadAutoArchiveDuration,
 } from "discord.js";
 import { serverKind } from "@/game/Acks.ts";
-import { createCommand, publishAndCollect } from "@/game/GameCommands.ts";
+import { probeServerKind } from "@/game/GameCommands.ts";
 import { db } from "@/util/Database.ts";
 
 db.run(`
@@ -100,21 +100,6 @@ const postOf = (forumId: string, jobId: string) =>
 const postTitle = (jobId: string, kind: string | undefined) =>
 	!jobId ? NO_SERVER : kind ? `${jobId} [${kind}]` : jobId;
 
-let probing: Promise<unknown> | undefined;
-
-// a server says its kind only in answer to a command, so an unknown one is pinged; posts opening together share one
-async function kindOf(jobId: string) {
-	if (!serverKind(jobId)) {
-		probing ??= publishAndCollect(createCommand("ping"))
-			.catch(() => [])
-			.finally(() => {
-				probing = undefined;
-			});
-		await probing;
-	}
-	return serverKind(jobId);
-}
-
 /** Sends into the server's post, opening one titled with its jobId and kind on its first message */
 export async function sendToPost(client: Client, forumId: string, jobId: string, payload: MessageCreateOptions) {
 	const post = postOf(forumId, jobId);
@@ -132,7 +117,7 @@ export async function sendToPost(client: Client, forumId: string, jobId: string,
 	const forum = await client.channels.fetch(forumId);
 	if (forum?.type !== ChannelType.GuildForum) throw new Error("not a forum channel");
 	const thread = await forum.threads.create({
-		name: postTitle(jobId, jobId ? await kindOf(jobId) : undefined),
+		name: postTitle(jobId, jobId ? await probeServerKind(jobId) : undefined),
 		autoArchiveDuration: ThreadAutoArchiveDuration.OneHour,
 		message: payload,
 	});

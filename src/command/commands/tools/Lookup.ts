@@ -149,14 +149,20 @@ export const Lookup = new Command({
 		if (!can(caller, Perms.Unlimited)) rateLimit(caller);
 
 		let embed: EmbedBuilder;
+		let robloxIds: number[];
 		if (!member) {
 			if (!input) throw new UserError("Give a member, or a Roblox username or user ID.");
-			embed = await userEmbed(await resolveUser(input), seesLinks(caller));
+			const user = await resolveUser(input);
+			embed = await userEmbed(user, seesLinks(caller));
+			robloxIds = [user.id];
 		} else {
 			if (!seesLinks(caller)) throw new UserError("Only staff can look up account links.");
 			embed = await memberEmbed(member);
+			robloxIds = linksByDiscord(member.id).map((link) => link.robloxId);
 		}
-		await interaction.editReply({ embeds: [embed], allowedMentions: { parse: [] } });
+		// outside the embed, so a phone can long-press it to copy; the angle brackets stop Discord previewing it
+		const content = robloxIds.map((id) => `<${profileUrl(id)}>`).join("\n") || undefined;
+		await interaction.editReply({ content, embeds: [embed], allowedMentions: { parse: [] } });
 	},
 });
 

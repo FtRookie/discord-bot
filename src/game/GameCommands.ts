@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Config } from "@/Config.ts";
-import type { AckListener, CommandAck } from "@/game/Acks.ts";
-import { closeCommand, collectAcks, openCommand } from "@/game/Acks.ts";
+import type { AckListener, CommandAck, ServerKind } from "@/game/Acks.ts";
+import { closeCommand, collectAcks, openCommand, serverKind } from "@/game/Acks.ts";
 import { type KafkaEnvelope, kafkaEnabled, kafkaPublish } from "@/game/Kafka.ts";
 import { publishMessage } from "@/game/OpenCloud.ts";
 import { UserError } from "@/util/Errors.ts";
@@ -94,4 +94,19 @@ export async function publishAndCollect(command: CommandEnvelope, onUpdate?: Ack
 		throw err;
 	}
 	return closeCommand(command.id);
+}
+
+let probing: Promise<unknown> | undefined;
+
+/** A server's kind, which it says only in answer to a command: an unknown one is pinged first, probes sharing one */
+export async function probeServerKind(jobId: string): Promise<ServerKind | undefined> {
+	if (!serverKind(jobId)) {
+		probing ??= publishAndCollect(createCommand("ping"))
+			.catch(() => [])
+			.finally(() => {
+				probing = undefined;
+			});
+		await probing;
+	}
+	return serverKind(jobId);
 }

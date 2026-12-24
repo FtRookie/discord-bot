@@ -202,13 +202,17 @@ test("a case pings once per cooldown, each case on its own", () => {
 	expect(gate.allow("database", Config.alerts.pingCooldownMs)).toBe(true);
 });
 
-test("a player's TNT post pings once it is the massTntPosts-th in the window, particles never", () => {
+test("a player's TNT report pings once it is the massTnt.reports-th in the window, particles never", () => {
 	const tnt = { userId: 1, kind: "tnt" as const, count: 30, seconds: 10 };
-	const { massTntPosts, heavyPerPlayer } = Config.alerts;
-	expect(massTntPosts).toBeLessThanOrEqual(heavyPerPlayer);
-	expect(isMassTnt(tnt, massTntPosts - 1)).toBe(false);
-	expect(isMassTnt(tnt, massTntPosts)).toBe(true);
-	expect(isMassTnt({ ...tnt, kind: "particles", count: 25000 }, massTntPosts)).toBe(false);
+	const { reports } = Config.alerts.massTnt;
+	expect(isMassTnt(tnt, reports - 1)).toBe(false);
+	expect(isMassTnt(tnt, reports)).toBe(true);
+	expect(isMassTnt({ ...tnt, kind: "particles", count: 25000 }, reports)).toBe(false);
+});
+
+test("mass TNT is reachable: the game reports a player's TNT at most once a minute", () => {
+	const { reports, windowMs } = Config.alerts.massTnt;
+	expect((reports - 1) * 60_000).toBeLessThan(windowMs);
 });
 
 test("a confident lag machine pings its second user too", () => {

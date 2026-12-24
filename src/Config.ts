@@ -63,9 +63,10 @@ export const Config = {
 		loudPerPlayer: 3, // posts per player per window, so one player cycling sounds cannot flood the channel
 		loudWindowMs: 10 * 60 * 1000,
 		// game.heavy_effects: the game sends a player's TNT or particles once past its own limit, at most once a minute
-		heavyPerPlayer: 3, // posts per player and kind per window
-		massTntPosts: 6, // a player's TNT post that makes this many in the window pings; at most heavyPerPlayer, past which none post
+		heavyPerPlayer: 6, // posts per player and kind per window
 		heavyWindowMs: 10 * 60 * 1000,
+		// a player's TNT report that makes this many in the window posts and pings, past heavyPerPlayer too
+		massTnt: { reports: 5, windowMs: 5 * 60 * 1000 },
 		// game.server_stats, sent every 60s per server: a server is in trouble past any of these
 		slowSeconds: 5, // seconds of the last minute spent in server frames under 20 fps; a short burst stays under it
 		memoryMb: 5000, // Roblox stops a server that runs out of memory, a little above 6 GB
@@ -73,7 +74,7 @@ export const Config = {
 		remindMs: 30 * 60 * 1000, // a server still in trouble is posted again this often
 		forgetMs: 5 * 60 * 1000, // a server with no stats this long has shut down; its state is dropped
 		// pinged for the database down, an anticheat kind in pingAnticheat, performance low for escalateMs, a lag machine,
-		// repeated mass TNT and a player report
+		// repeated mass TNT and a player report. Those alerts, and lag rides, skip private servers
 		pingUserId: "484529511468236802",
 		alsoPingUserId: "615709901292830720", // pinged as well for a confident lag machine and a player report
 		pingCooldownMs: 10 * 60 * 1000, // per case, so a burst still posts every event but pings once
