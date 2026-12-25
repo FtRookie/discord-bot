@@ -45,6 +45,8 @@ export const Config = {
 	// overengineered-database-selfhost on the same box; its bot API needs BACKEND_TOKEN
 	backend: {
 		baseUrl: "http://127.0.0.1:1367/overengineered",
+		// save and slot-list reads only, tried in order until one has it; writes stay on baseUrl
+		readUrls: ["https://oe.butterco.ru:1367/overengineered", "http://127.0.0.1:1367/overengineered"],
 		timeoutMs: 10_000,
 	},
 	// oe-bun-kafka-client on the same box; its bot role needs KAFKA_TOKEN, and without one Kafka is skipped

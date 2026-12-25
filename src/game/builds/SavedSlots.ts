@@ -30,20 +30,51 @@ export function unwrapSave(raw: unknown): Save | undefined {
 	return undefined;
 }
 
+type BackendRead = { ok: boolean; missing: boolean; status: number; body: unknown };
+
+async function readFrom(base: string, path: string): Promise<BackendRead | string> {
+	try {
+		const res = await fetch(`${base}${path}`, { signal: AbortSignal.timeout(Config.backend.timeoutMs) });
+		const body = (await res.json().catch(() => undefined)) as unknown;
+		const missing = res.status === 404 || (body as { err_type?: string } | undefined)?.err_type === "NOT_FOUND";
+		return { ok: res.ok && body !== undefined && !missing, missing, status: res.status, body };
+	} catch (err) {
+		return err instanceof Error ? err.message : String(err);
+	}
+}
+
+// the first source that has it answers; one that fails or lacks it passes to the next
+async function readBackend(path: string): Promise<BackendRead> {
+	let missing: BackendRead | undefined;
+	let failed: BackendRead | undefined;
+	let unreachable = "no source configured";
+	for (const base of Config.backend.readUrls) {
+		const read = await readFrom(base, path);
+		if (typeof read === "string") {
+			console.error(`[backend] ${base}${path} unreachable: ${read}`);
+			unreachable = read;
+			continue;
+		}
+		if (read.ok) return read;
+		if (read.missing) missing ??= read;
+		else {
+			console.error(`[backend] ${base}${path} responded ${read.status}`);
+			failed ??= read;
+		}
+	}
+	const answer = missing ?? failed;
+	if (!answer) throw new UserError(`Could not reach the database: ${unreachable}`);
+	return answer;
+}
+
 export type SlotSummary = { index: number; name: string; blocks: number };
 
 /** Every save slot the backend holds for a player, by the game's index; empty for a player with none */
 export async function readSlotList(userId: number): Promise<SlotSummary[]> {
-	const res = await fetch(`${Config.backend.baseUrl}/player/${userId}`, {
-		signal: AbortSignal.timeout(Config.backend.timeoutMs),
-	}).catch((err: unknown) => {
-		throw new UserError(`Could not reach the database: ${err instanceof Error ? err.message : err}`);
-	});
-	const body = (await res.json().catch(() => undefined)) as
-		| { err_type?: string; data?: { slots?: Partial<SlotSummary>[] } }
-		| undefined;
-	if (body?.err_type === "NOT_FOUND" || res.status === 404) return [];
-	if (!res.ok || body === undefined) throw new UserError(`The database responded ${res.status} for that player.`);
+	const read = await readBackend(`/player/${userId}`);
+	if (read.missing) return [];
+	if (!read.ok) throw new UserError(`The database responded ${read.status} for that player.`);
+	const body = read.body as { data?: { slots?: Partial<SlotSummary>[] } };
 	return (body.data?.slots ?? [])
 		.filter((s): s is SlotSummary => typeof s.index === "number")
 		.map((s) => ({ index: s.index, name: typeof s.name === "string" ? s.name : "", blocks: Number(s.blocks) || 0 }))
@@ -58,18 +89,13 @@ export async function readSavedSlot(
 	userId: number,
 	index: number,
 ): Promise<{ upload: BuildsUpload; version: number } | undefined> {
-	const res = await fetch(`${Config.backend.baseUrl}/save/${userId}/${index}`, {
-		signal: AbortSignal.timeout(Config.backend.timeoutMs),
-	}).catch((err: unknown) => {
-		throw new UserError(`Could not reach the database: ${err instanceof Error ? err.message : err}`);
-	});
-	const body = (await res.json().catch(() => undefined)) as unknown;
-	if ((body as { err_type?: string } | undefined)?.err_type === "NOT_FOUND" || res.status === 404) return undefined;
-	if (!res.ok || body === undefined) throw new UserError(`The database responded ${res.status} for that save.`);
+	const read = await readBackend(`/save/${userId}/${index}`);
+	if (read.missing) return undefined;
+	if (!read.ok) throw new UserError(`The database responded ${read.status} for that save.`);
 
 	let save: Save | undefined;
 	try {
-		save = unwrapSave(body);
+		save = unwrapSave(read.body);
 	} catch {}
 	if (!save) throw new UserError("That save is in a form the bot can't read.");
 	if (save.blocks.length === 0) return undefined;
