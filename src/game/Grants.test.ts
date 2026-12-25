@@ -35,7 +35,7 @@ describe("grants go straight to the database", () => {
 		expect(await grantBlock(1, "luacircuit", 1)).toEqual({ luacircuit: 1 });
 		expect(calls).toEqual([
 			{
-				url: `${Config.backend.baseUrl}/bot/player/1/blocks/luacircuit`,
+				url: `${Config.backend.urls[0]}/bot/player/1/blocks/luacircuit`,
 				method: "PUT",
 				auth: "Bearer tok",
 				body: { limit: 1 },
@@ -53,7 +53,7 @@ describe("grants go straight to the database", () => {
 	test("listing reads the player's grants", async () => {
 		respond(200, { playerID: "7", blocks: { motorblock: 50 } });
 		expect(await getBlockGrants(7)).toEqual({ motorblock: 50 });
-		expect(calls[0]?.url).toBe(`${Config.backend.baseUrl}/bot/player/7/blocks`);
+		expect(calls[0]?.url).toBe(`${Config.backend.urls[0]}/bot/player/7/blocks`);
 	});
 
 	test("every failure reaches the moderator as a UserError", async () => {
@@ -69,6 +69,36 @@ describe("grants go straight to the database", () => {
 			expect(err).toBeInstanceOf(UserError);
 			expect((err as Error).message).toContain(says);
 		}
+	});
+
+	test("an unreachable or 5xx first database passes to the next; any other answer is final", async () => {
+		const [first, second] = Config.backend.urls;
+		const route = (firstAnswer: () => Response) => {
+			calls = [];
+			globalThis.fetch = (async (url: string) => {
+				calls.push({ url, method: "GET", auth: null, body: undefined });
+				if (url.startsWith(`${first}/`)) return firstAnswer();
+				return new Response(JSON.stringify({ playerID: "1", blocks: { luacircuit: 2 } }), { status: 200 });
+			}) as unknown as typeof fetch;
+		};
+
+		route(() => {
+			throw new Error("Unable to connect");
+		});
+		expect(await getBlockGrants(1)).toEqual({ luacircuit: 2 });
+		expect(calls.map((c) => c.url.startsWith(`${second}/`))).toEqual([false, true]);
+
+		route(() => new Response("bad gateway", { status: 502 }));
+		expect(await getBlockGrants(1)).toEqual({ luacircuit: 2 });
+		expect(calls).toHaveLength(2);
+
+		route(() => new Response("NOT_FOUND", { status: 404 }));
+		expect(await getBlockGrants(1)).toEqual({ luacircuit: 2 });
+		expect(calls).toHaveLength(2);
+
+		route(() => new Response(JSON.stringify({ err_type: "NOT_FOUND" }), { status: 404 }));
+		expect(await getBlockGrants(1)).toEqual({});
+		expect(calls).toHaveLength(1);
 	});
 
 	test("an unreachable database is a UserError too", async () => {
@@ -109,7 +139,7 @@ describe("bans go to the player's row", () => {
 		respond(200, { playerID: "3", ban });
 		expect(await setPlayerBan(3, ban)).toEqual(ban);
 		expect(calls[0]).toEqual({
-			url: `${Config.backend.baseUrl}/bot/player/3/ban`,
+			url: `${Config.backend.urls[0]}/bot/player/3/ban`,
 			method: "PUT",
 			auth: "Bearer tok",
 			body: ban,

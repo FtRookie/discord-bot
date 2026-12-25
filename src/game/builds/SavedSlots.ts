@@ -48,7 +48,7 @@ async function readBackend(path: string): Promise<BackendRead> {
 	let missing: BackendRead | undefined;
 	let failed: BackendRead | undefined;
 	let unreachable = "no source configured";
-	for (const base of Config.backend.readUrls) {
+	for (const base of Config.backend.urls) {
 		const read = await readFrom(base, path);
 		if (typeof read === "string") {
 			console.error(`[backend] ${base}${path} unreachable: ${read}`);

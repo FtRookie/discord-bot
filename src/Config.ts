@@ -42,11 +42,11 @@ export const Config = {
 	probe: {
 		windowMs: 3000, // push is ~1s and acks return over HTTP, so a few seconds covers a healthy server
 	},
-	// overengineered-database-selfhost on the same box; its bot API needs BACKEND_TOKEN
+	// overengineered-database-selfhost, on another server and on this box; its bot API needs BACKEND_TOKEN
 	backend: {
-		baseUrl: "http://127.0.0.1:1367/overengineered",
-		// save and slot-list reads only, tried in order until one has it; writes stay on baseUrl
-		readUrls: ["https://oe.butterco.ru:1367/overengineered", "http://127.0.0.1:1367/overengineered"],
+		// tried in order: a request passes to the next when one is unreachable or answers 5xx, and a save or player read
+		// also when one has none, as each keeps its own database. Both take the same BACKEND_TOKEN
+		urls: ["https://oe.butterco.ru:1367/overengineered", "http://127.0.0.1:1367/overengineered"],
 		timeoutMs: 10_000,
 	},
 	// oe-bun-kafka-client on the same box; its bot role needs KAFKA_TOKEN, and without one Kafka is skipped
