@@ -89,6 +89,7 @@ These commands exist today, all issued from this repo (plus `grantAchievement`, 
 { "id": "<uuid>", "name": "say",           "issuedAt": 1784850639123, "args": { "name": "…", "text": "…" }, "targetJobId": "…" }
 { "id": "<uuid>", "name": "ping",          "issuedAt": 1784850639123 }
 { "id": "<uuid>", "name": "kick",          "issuedAt": 1784850639123, "args": { "userId": 123, "reason": "…" } }
+{ "id": "<uuid>", "name": "fling",         "issuedAt": 1784850639123, "args": { "userId": 123, "speed": 150 } }
 { "id": "<uuid>", "name": "refreshPlayer", "issuedAt": 1784850639123, "args": { "userId": 123 } }
 { "id": "<uuid>", "name": "builds",        "issuedAt": 1784850639123, "args": { "userId": 123 } }
 { "id": "<uuid>", "name": "savedBuilds",   "issuedAt": 1784850639123, "args": { "userId": 123 }, "targetJobId": "…" }
@@ -269,6 +270,7 @@ publish poll re-seeds on boot, so it would never be re-detected.
 | `src/command/commands/moderation/Servers.ts` | `/servers` → `ping` probe, reporting confirmed-live and peer-attested separately |
 | `src/command/commands/moderation/Announce.ts` | `/announce` → `announce` command; `duration`→`ttl`, optional `target` jobId, broadcast vs targeted reply |
 | `src/commands/moderation/Kick.ts` | `/kick` → targeted `kick` command; reports the outcome via `targetedVerdict` |
+| `src/commands/moderation/Fling.ts` | `/fling` → targeted `fling` command (speed 10–1000 studs/s, default 150, as the admin panel); staff are refused |
 | `src/command/commands/moderation/Builds.ts` | `/builds` → `builds` command (optional `target` jobId, `player`), one page per player with a build: their plot pictured, with their block counts |
 | `src/game/builds/BuildUploads.ts` | `/ack/:id/builds` uploads: gunzip, validation, joining a server's posts, waiting |
 | `src/game/builds/BuildRender.ts`, `BuildRenderWorker.ts` | the software renderer over `assets/builds/`, and the worker thread it runs on |

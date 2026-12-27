@@ -6,6 +6,7 @@ import { BanPreset } from "@/command/commands/moderation/BanPreset.ts";
 import { Blocks } from "@/command/commands/moderation/Blocks.ts";
 import { Builds } from "@/command/commands/moderation/Builds.ts";
 import { Detect } from "@/command/commands/moderation/Detect.ts";
+import { Fling } from "@/command/commands/moderation/Fling.ts";
 import { GrantAchievement } from "@/command/commands/moderation/GrantAchievement.ts";
 import { JoinHistory } from "@/command/commands/moderation/JoinHistory.ts";
 import { KafkaCommand } from "@/command/commands/moderation/KafkaCommand.ts";
@@ -37,6 +38,7 @@ export const Commands = [
 	BanPreset,
 	Kick,
 	Smite,
+	Fling,
 	Message,
 	GrantAchievement,
 	Unban,
