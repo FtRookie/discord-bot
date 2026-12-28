@@ -3,7 +3,8 @@ import { join } from "node:path";
 
 const file = join(import.meta.dirname, "..", "..", "data.db"); // repo root, gitignored
 
-export const db = new Database(file, { create: true });
+// bun test sets NODE_ENV; tests run on the deploy box beside the live bot, so they must never open its file
+export const db = new Database(process.env.NODE_ENV === "test" ? ":memory:" : file, { create: true });
 
 // never name a column after a SQLite keyword: `"trigger"` silently degrades to a string literal
 // default journal mode on purpose: one process writes, and WAL would leave -wal and -shm files beside it
