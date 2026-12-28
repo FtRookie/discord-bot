@@ -104,6 +104,7 @@ export const Config = {
 		buildChannelId: "1504944049298346024", // GitHub build/check webhook posts here; the bot prunes the successes
 		githubWebhookId: "1504944971311091783", // author id of that webhook, so only its posts are ever deleted
 		pingRoleId: "1504937731745386496",
+		donatorRoleId: "1536096636521025656", // given to a member linked to a Roblox account that has donated in game
 	},
 	honeypot: {
 		channelId: "1553379835756421160",

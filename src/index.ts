@@ -13,6 +13,7 @@ import { startReminders } from "@/discord/Reminders.ts";
 import { startVoiceRooms } from "@/discord/VoiceRooms.ts";
 import { startAccountLinks } from "@/game/AccountLinks.ts";
 import { startKafkaAcks } from "@/game/Acks.ts";
+import { startDonators } from "@/game/Donators.ts";
 import { relayChat } from "@/game/FeedChat.ts";
 import { startGameAlerts } from "@/game/GameAlerts.ts";
 import { startGameChannel } from "@/game/GameChannel.ts";
@@ -51,6 +52,7 @@ client.once(Events.ClientReady, async (c) => {
 	start("account links", startAccountLinks);
 	start("player sessions", startPlayerSessions);
 	start("owed verifications", startOwedVerified);
+	start("donators", () => startDonators(client));
 	start("game alerts", startGameAlerts);
 	start("kafka feeds", () => startKafkaFeeds(client));
 	start("reminders", () => startReminders(client));

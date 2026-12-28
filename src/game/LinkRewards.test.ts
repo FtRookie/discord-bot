@@ -3,6 +3,7 @@ import type { Guild } from "discord.js";
 import { Config } from "@/Config.ts";
 import { linkAccount, linkByRoblox, returnCode, takeCode } from "@/game/AccountLinks.ts";
 import { type CommandAck, recordAck } from "@/game/Acks.ts";
+import { donatorSince, recordDonator } from "@/game/Donators.ts";
 import { forceLink, verifyWithCode } from "@/game/LinkRewards.ts";
 import { deliverOwed, isOwed, settleVerified } from "@/game/OwedVerified.ts";
 import { db } from "@/util/Database.ts";
@@ -33,6 +34,7 @@ function servers(...outcomes: CommandAck["outcome"][]) {
 
 const unlink = () => {
 	db.query("DELETE FROM roblox_links WHERE robloxId = ?").run(ROBLOX_ID);
+	db.query("DELETE FROM donators WHERE robloxId = ?").run(ROBLOX_ID);
 	settleVerified(ROBLOX_ID);
 };
 
@@ -80,6 +82,22 @@ test("a forced link of a player in game owes nothing", async () => {
 	servers("Success");
 	expect(await forceLink(guild, "1", ROBLOX_ID)).toBe(true);
 	expect(isOwed(ROBLOX_ID)).toBe(false);
+});
+
+test("linking an account that has donated gives the donator role, and only then", async () => {
+	const added: string[] = [];
+	const member = { roles: { add: async (id: string) => added.push(id) } };
+	const withMember = { ...guild, members: { fetch: async () => member } } as unknown as Guild;
+	servers("Success");
+
+	await forceLink(withMember, "1", ROBLOX_ID);
+	expect(added).not.toContain(Config.discord.donatorRoleId);
+
+	expect(recordDonator(ROBLOX_ID, 1)).toBe(true);
+	expect(recordDonator(ROBLOX_ID, 2)).toBe(false);
+	expect(donatorSince(ROBLOX_ID)).toBe(1);
+	await forceLink(withMember, "1", ROBLOX_ID);
+	expect(added).toContain(Config.discord.donatorRoleId);
 });
 
 test("a forced link of an offline player is owed VERIFIED until a server confirms it", async () => {

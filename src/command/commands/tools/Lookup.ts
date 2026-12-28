@@ -5,6 +5,7 @@ import { LogColor, when } from "@/discord/Log.ts";
 import { can, Perms } from "@/discord/Permissions.ts";
 import { type AccountLink, linkByRoblox, linksByDiscord } from "@/game/AccountLinks.ts";
 import { serverKind } from "@/game/Acks.ts";
+import { donatorSince } from "@/game/Donators.ts";
 import { getPlayerBan } from "@/game/Grants.ts";
 import { expiryTimestamp, getRestriction } from "@/game/OpenCloud.ts";
 import { lastSeen, minutesPlayed, onlineNow } from "@/game/PlayerSessions.ts";
@@ -90,6 +91,8 @@ async function userEmbed(user: RobloxUser, staff: boolean): Promise<EmbedBuilder
 		.addFields(field("User ID", idAndProfile(user.id)));
 	if (avatar) embed.setThumbnail(avatar);
 	if (created !== undefined) embed.addFields(field("Account made", when(created, "R")));
+	const donated = donatorSince(user.id);
+	if (donated !== undefined) embed.addFields(field("Donator", `Since ${when(donated, "R")}`));
 	if (!staff) return embed;
 
 	const link = linkByRoblox(user.id);
@@ -123,7 +126,7 @@ async function memberEmbed(member: User): Promise<EmbedBuilder> {
 			const where = online ? `\nOnline on \`${online.jobId}\`` : "";
 			return field(
 				user ? shownName(user) : String(link.robloxId),
-				`${idAndProfile(link.robloxId)} · ${linkedAt(link)}${where}`,
+				`${idAndProfile(link.robloxId)} · ${linkedAt(link)}${donatorSince(link.robloxId) === undefined ? "" : " · donator"}${where}`,
 				false,
 			);
 		}),
