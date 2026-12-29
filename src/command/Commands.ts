@@ -13,13 +13,18 @@ import { KafkaCommand } from "@/command/commands/moderation/KafkaCommand.ts";
 import { Kick } from "@/command/commands/moderation/Kick.ts";
 import { LogCommand } from "@/command/commands/moderation/LogCommand.ts";
 import { Message } from "@/command/commands/moderation/Message.ts";
+import { Mute } from "@/command/commands/moderation/Mute.ts";
 import { Players } from "@/command/commands/moderation/Players.ts";
 import { Servers } from "@/command/commands/moderation/Servers.ts";
 import { SlotsOf } from "@/command/commands/moderation/SlotsOf.ts";
 import { Smite } from "@/command/commands/moderation/Smite.ts";
 import { Storage } from "@/command/commands/moderation/Storage.ts";
 import { Unban } from "@/command/commands/moderation/Unban.ts";
+import { Unwarn } from "@/command/commands/moderation/Unwarn.ts";
+import { Verbal } from "@/command/commands/moderation/Verbal.ts";
 import { VerifyMember } from "@/command/commands/moderation/VerifyMember.ts";
+import { Warn } from "@/command/commands/moderation/Warn.ts";
+import { WarnList } from "@/command/commands/moderation/WarnList.ts";
 import { PhraseResponse } from "@/command/commands/PhraseResponse.ts";
 import { Reaction } from "@/command/commands/Reaction.ts";
 import { Reply } from "@/command/commands/Reply.ts";
@@ -39,6 +44,11 @@ export const Commands = [
 	Kick,
 	Smite,
 	Fling,
+	Verbal,
+	Warn,
+	Mute,
+	WarnList,
+	Unwarn,
 	Message,
 	GrantAchievement,
 	Unban,

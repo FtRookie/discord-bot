@@ -21,10 +21,10 @@ on Bun.
   - `/pixerialize` — the inverse: downscale an image back to a hex string
   - `/ban` · `/unban` · `/banlog` — Roblox moderation via the Open Cloud API
   - `/fling` — throw a player into the air on whichever server they are on, at a chosen speed
-  - `!verbal` (as a reply), `!warn @member reason` (or as a reply) — put a warning on a member's record
-  - `!mute @member 1h reason` (or `!mute 1h reason` as a reply) — time a member out, at most 28 days; it goes on their record
-  - `!warns @member` (or as a reply) — list their record. Entries expire after 30 days
-  - Each entry has a case number. Active verbals and warns are strikes: the 2nd to 5th mute for 30m, 5h, 24h and 7d, the 6th bans permanently (`Config.warns.muteStepsMs`)
+  - `!verbal` (as a reply) · `/verbal` — a verbal warning; `!warn @member reason` (or as a reply) · `/warn` — a warning
+  - `!mute @member 1h reason` (or `!mute 1h reason` as a reply) · `/mute` — time a member out, at most 28 days
+  - `!warns @member` (or as a reply) · `/warns` — list a member's record; `!unwarn 12 [why]` · `/unwarn` — remove case #12
+  - Every entry has a case number and expires after 30 days. Active verbals and warns are strikes: the 2nd to 5th mute for 30m, 5h, 24h and 7d, the 6th bans permanently (`Config.warns.muteStepsMs`). A `!` command's message is deleted once the bot answers
   - `/ban-preset` — a ban with a set length and shown reason: Lagging Servers (1 day, soft), Harassment (1 day, soft), Inappropriate Builds (3 days); `comment` is kept privately with the reason
   - `/lookup` — pick a Discord member or type a Roblox username/ID: shows the Roblox name and ID, and for staff the account links made with `/verify` (up to 10 Roblox accounts per member)
   - `/joinhistory` — when a player is on: minutes online by hour of day and their recent sessions, from the

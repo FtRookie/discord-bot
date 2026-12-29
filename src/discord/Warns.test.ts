@@ -1,6 +1,16 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import type { User } from "discord.js";
 import { Config } from "@/Config.ts";
-import { activeWarns, addWarn, parseWarnCommand, punishmentFor, splitTarget, warnsEmbed } from "@/discord/Warns.ts";
+import {
+	activeWarns,
+	addWarn,
+	parseCaseId,
+	parseWarnCommand,
+	punishmentFor,
+	removeCase,
+	splitTarget,
+	warnsEmbed,
+} from "@/discord/Warns.ts";
 import { db } from "@/util/Database.ts";
 
 const ID = "111111111111111111";
@@ -50,6 +60,7 @@ describe("parseWarnCommand", () => {
 		expect(parseWarnCommand("!warn <@1> spam")).toEqual({ word: "warn", rest: "<@1> spam" });
 		expect(parseWarnCommand("!warns <@1>")).toEqual({ word: "warns", rest: "<@1>" });
 		expect(parseWarnCommand("!VERBAL")).toEqual({ word: "verbal", rest: "" });
+		expect(parseWarnCommand("!unwarn #3")).toEqual({ word: "unwarn", rest: "#3" });
 		expect(parseWarnCommand("!warning x")).toBeUndefined();
 		expect(parseWarnCommand("hey !warn")).toBeUndefined();
 	});
@@ -81,5 +92,36 @@ describe("warnsEmbed", () => {
 		expect(description.length).toBeLessThan(4096);
 		expect(description).toContain("40 warnings");
 		expect(description).toContain("more");
+	});
+});
+
+describe("removeCase", () => {
+	const moderator = { id: MOD, tag: "mod" } as User;
+
+	test("takes the case off the record and returns it", async () => {
+		const id = addWarn({
+			discordId: ID,
+			kind: "warn",
+			reason: "spam",
+			moderatorId: MOD,
+			at: Date.now(),
+			messageUrl: null,
+		});
+		const removed = await removeCase(id, moderator, "mistake");
+		expect(removed.id).toBe(id);
+		expect(activeWarns(ID)).toEqual([]);
+	});
+
+	test("refuses a case that doesn't exist", async () => {
+		await expect(removeCase(999_999, moderator, "")).rejects.toThrow("no case #999999");
+	});
+});
+
+describe("parseCaseId", () => {
+	test("takes 12 or #12", () => {
+		expect(parseCaseId("12")).toBe(12);
+		expect(parseCaseId("#12")).toBe(12);
+		expect(() => parseCaseId("abc")).toThrow();
+		expect(() => parseCaseId("")).toThrow();
 	});
 });
