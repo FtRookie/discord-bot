@@ -1,7 +1,81 @@
-import { type Client, EmbedBuilder, Events, type Message, type PartialMessage } from "discord.js";
+import {
+	AttachmentBuilder,
+	ButtonBuilder,
+	type ButtonInteraction,
+	ButtonStyle,
+	type Client,
+	EmbedBuilder,
+	Events,
+	type Message,
+	MessageFlags,
+	type PartialMessage,
+} from "discord.js";
 import { Config } from "@/Config.ts";
 import { channels, forget, missing, remember, revise, type Snapshot, snap, window } from "@/discord/Archive.ts";
+import { renderDiff } from "@/discord/EditDiff.ts";
 import { buttons, clip, LogColor, log, logChannel, when } from "@/discord/Log.ts";
+import { db } from "@/util/Database.ts";
+
+// each logged edit's full text, for its View Full Edit button
+db.run(`
+	CREATE TABLE IF NOT EXISTS logged_edits (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		messageUrl TEXT NOT NULL,
+		before TEXT,
+		after TEXT NOT NULL,
+		at INTEGER NOT NULL
+	);
+`);
+
+const EDIT_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
+const FULL_EDIT_BUTTON = "log:full-edit:";
+
+function storeEdit(messageUrl: string, before: string | undefined, after: string): number {
+	const now = Date.now();
+	db.query(`DELETE FROM logged_edits WHERE at < ?`).run(now - EDIT_KEEP_MS);
+	const { lastInsertRowid } = db
+		.query(`INSERT INTO logged_edits (messageUrl, before, after, at) VALUES (?, ?, ?, ?)`)
+		.run(messageUrl, before ?? null, after, now);
+	return Number(lastInsertRowid);
+}
+
+const FULL_SIDE = 2900; // two embeds share a message's 6,000-character total; longer text comes as files too
+
+async function showFullEdit(interaction: ButtonInteraction): Promise<void> {
+	const id = Number(interaction.customId.slice(FULL_EDIT_BUTTON.length));
+	const row = db.query(`SELECT * FROM logged_edits WHERE id = ?`).get(id) as {
+		messageUrl: string;
+		before: string | null;
+		after: string;
+	} | null;
+	if (!row) {
+		await interaction.reply({
+			content: "That edit is no longer stored (kept 30 days).",
+			flags: MessageFlags.Ephemeral,
+		});
+		return;
+	}
+	const before = row.before ?? NOT_CACHED;
+	const long = before.length > FULL_SIDE || row.after.length > FULL_SIDE;
+	await interaction.reply({
+		embeds: [
+			new EmbedBuilder().setColor(LogColor.Remove).setTitle("Before").setDescription(clip(before, FULL_SIDE)),
+			new EmbedBuilder()
+				.setColor(LogColor.Lift)
+				.setTitle("After")
+				.setDescription(clip(row.after, FULL_SIDE))
+				.setURL(row.messageUrl),
+		],
+		files: long
+			? [
+					new AttachmentBuilder(Buffer.from(before), { name: "before.txt" }),
+					new AttachmentBuilder(Buffer.from(row.after), { name: "after.txt" }),
+				]
+			: [],
+		flags: MessageFlags.Ephemeral,
+		allowedMentions: { parse: [] },
+	});
+}
 
 // plain-text footer, so IDs stay selectable on desktop
 const ids = (authorId: string | undefined, messageId: string) => ({
@@ -88,6 +162,17 @@ async function onEdit(before: Message | PartialMessage, after: Message | Partial
 	const previous = text(before.partial ? archived : snap(before));
 	revise(snap(after));
 
+	const current = text(snap(after)) ?? "";
+	const diff = previous ? renderDiff(previous, current, 3500) : undefined;
+	const change =
+		diff ??
+		[
+			"**Before**",
+			previous ? clip(previous, 1700) : NOT_CACHED,
+			"",
+			"**After**",
+			clip(current || "*no text*", 1700),
+		].join("\n");
 	const embed = new EmbedBuilder()
 		.setColor(LogColor.Change)
 		.setTitle("Message Edited")
@@ -95,17 +180,21 @@ async function onEdit(before: Message | PartialMessage, after: Message | Partial
 			[
 				`**From:** <@${after.author.id}>　**In:** <#${after.channelId}>`,
 				"",
-				"**Before**",
-				previous ? clip(previous, 1700) : NOT_CACHED,
-				"",
-				"**After**",
-				clip(text(snap(after)) ?? "*no text*", 1700),
+				change,
 				"",
 				`**Sent** ${when(after.createdTimestamp)}　**Edited** ${when(after.editedTimestamp ?? Date.now())}`,
 			].join("\n"),
 		)
 		.setFooter(ids(after.author.id, after.id));
-	await log(embed, buttons(after.author.id, after.url, "Jump to Message"));
+	const components = buttons(after.author.id, after.url, "Jump to Message");
+	const editId = storeEdit(after.url, previous, current);
+	components[0]?.addComponents(
+		new ButtonBuilder()
+			.setCustomId(`${FULL_EDIT_BUTTON}${editId}`)
+			.setLabel("View Full Edit")
+			.setStyle(ButtonStyle.Secondary),
+	);
+	await log(embed, components);
 }
 
 // a cleanup deletes in bursts; one check per channel per burst is enough
@@ -182,4 +271,8 @@ export function startMessageLog(c: Client): void {
 		for (const message of messages.values()) void onDelete(message);
 	});
 	client.on(Events.MessageUpdate, (before, after) => void onEdit(before, after));
+	client.on(Events.InteractionCreate, (interaction) => {
+		if (!interaction.isButton() || !interaction.customId.startsWith(FULL_EDIT_BUTTON)) return;
+		void showFullEdit(interaction).catch((err: unknown) => console.error("[log] showing a full edit failed:", err));
+	});
 }
