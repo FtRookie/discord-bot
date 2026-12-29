@@ -105,6 +105,7 @@ export const Config = {
 		githubWebhookId: "1504944971311091783", // author id of that webhook, so only its posts are ever deleted
 		pingRoleId: "1504937731745386496",
 		donatorRoleId: "1536096636521025656", // given to a member linked to a Roblox account that has donated in game
+		mediaOnlyChannelId: "1553355681661460480", // a member's message here without an image or video attached is deleted
 	},
 	honeypot: {
 		channelId: "1553379835756421160",

@@ -7,6 +7,7 @@ import { verifyFromChat } from "@/discord/ChatVerify.ts";
 import { syncCommandPermissions } from "@/discord/CommandPerms.ts";
 import { startHoneypot } from "@/discord/Honeypot.ts";
 import { LogColor, logEvent, startLog } from "@/discord/Log.ts";
+import { enforceMediaOnly } from "@/discord/MediaOnly.ts";
 import { startMessageLog } from "@/discord/MessageLog.ts";
 import { syncPermissionRoles } from "@/discord/Permissions.ts";
 import { startReminders } from "@/discord/Reminders.ts";
@@ -84,6 +85,7 @@ client.on(Events.GuildCreate, async (guild) => {
 });
 
 client.on(Events.InteractionCreate, runCommand);
+client.on(Events.MessageCreate, enforceMediaOnly);
 client.on(Events.MessageCreate, verifyFromChat);
 client.on(Events.MessageCreate, respondToMessage);
 client.on(Events.MessageCreate, relayChat);

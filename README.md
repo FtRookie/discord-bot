@@ -39,6 +39,8 @@ on Bun.
 - **Honeypot** — anyone who posts in the trap channel (`Config.honeypot.channelId`) is banned for 15
   minutes and their last 15 minutes of messages are wiped, to catch compromised accounts. Staff are exempt.
   Needs Ban Members.
+- **Media-only channel** — a message in `Config.discord.mediaOnlyChannelId` without an image or video attached
+  is deleted, with a reply pointing to threads that removes itself after 10 seconds. Needs Manage Messages there.
 - **Voice hub** — joining the hub voice channel (`Config.voiceHub.channelId`) creates a voice channel for that
   person and moves them in; they can rename it, set a limit and move people. It's deleted once everyone
   leaves. Needs Manage Channels and Move Members.
