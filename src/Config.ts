@@ -128,6 +128,11 @@ export const Config = {
 	phrase: {
 		timeoutMs: 5 * 60 * 1000, // timeout length for exceeding a per-minute rate (@-mention or phrase-response)
 	},
+	warns: {
+		expiryMs: 30 * 24 * 60 * 60 * 1000, // a verbal, warn or mute drops off the record after this
+		// timeouts for active strikes (verbals and warns) 2 to 5; the 1st is only the warning, the one after these bans
+		muteStepsMs: [30 * 60 * 1000, 5 * 60 * 60 * 1000, 24 * 60 * 60 * 1000, 7 * 24 * 60 * 60 * 1000],
+	},
 	pixel: {
 		targetSize: 256, // output edge length the source grid is nearest-neighbor upscaled toward
 		windowMs: 60 * 1000, // per-user cooldown
