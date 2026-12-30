@@ -76,7 +76,7 @@ export const Config = {
 		remindMs: 30 * 60 * 1000, // a server still in trouble is posted again this often
 		forgetMs: 5 * 60 * 1000, // a server with no stats this long has shut down; its state is dropped
 		// pinged for the database down, an anticheat kind in pingAnticheat, performance low for escalateMs, a lag machine,
-		// repeated mass TNT and a player report. Those alerts, and lag rides, skip private servers
+		// repeated mass TNT and every player report. Those alerts, and lag rides, skip private servers
 		pingUserId: "484529511468236802",
 		alsoPingUserId: "615709901292830720", // pinged as well for a confident lag machine and a player report
 		pingCooldownMs: 10 * 60 * 1000, // per case, so a burst still posts every event but pings once

@@ -525,11 +525,8 @@ export function startGameAlerts(): void {
 
 			if (envelope.topic === "game.player_report") {
 				const report = reportFromKafka(envelope);
-				// the game takes at most 3 reports per player per 10 min; pinged once per reporter per cooldown
-				if (report)
-					void onlyOffPrivate(report.jobId, () =>
-						postReport(report, ping(`report:${report.reporterId}`) ? REPORT_PINGS : undefined),
-					);
+				// the game takes at most 3 reports per player per 10 min, so each one pings
+				if (report) void onlyOffPrivate(report.jobId, () => postReport(report, REPORT_PINGS));
 				return;
 			}
 
