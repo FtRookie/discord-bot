@@ -44,9 +44,9 @@ export const Config = {
 	},
 	// overengineered-database-selfhost, on another server and on this box; its bot API needs BACKEND_TOKEN
 	backend: {
-		// tried in order: a request passes to the next when one is unreachable or answers 5xx, and a save or player read
-		// also when one has none, as each keeps its own database. Both take the same BACKEND_TOKEN
-		urls: ["https://oe.butterco.ru:1367/overengineered", "http://127.0.0.1:1367/overengineered"],
+		// the main one, then its backup. A save or slot list is read from the first that has it. Bans, block limits and
+		// storage grants count where the game reads them, which is the main one. Both take the same BACKEND_TOKEN
+		urls: ["https://oe.butterco.ru:1367/overengineered", "http://127.0.0.1:1367/overengineered"] as const,
 		timeoutMs: 10_000,
 	},
 	// oe-bun-kafka-client on the same box; its bot role needs KAFKA_TOKEN, and without one Kafka is skipped

@@ -14,38 +14,39 @@ const isUnmounted = async (res: Response) =>
 			.catch(() => undefined)) as { err_type?: string } | undefined
 	)?.err_type !== "NOT_FOUND";
 
-// the first of Config.backend.urls with the bot API to answer below 500; else the last answer
-async function firstAnswer(path: string, init: RequestInit): Promise<Response> {
-	let failed: Response | undefined;
-	let unreachable = "no database configured";
-	for (const base of Config.backend.urls) {
-		try {
-			const res = await fetch(`${base}${path}`, {
-				...init,
-				signal: AbortSignal.timeout(Config.backend.timeoutMs),
-			});
-			if (res.status < 500 && !(await isUnmounted(res))) return res;
-			console.error(`[backend] ${init.method} ${base}${path} responded ${res.status}`);
-			failed = res;
-		} catch (err) {
-			unreachable = err instanceof Error ? err.message : String(err);
-			console.error(`[backend] ${init.method} ${base}${path} unreachable: ${unreachable}`);
-		}
-	}
-	if (failed) return failed;
-	throw new UserError(`Could not reach the database: ${unreachable}`);
-}
-
-/** The database servers' bot API, in Config.backend.urls order; each `Access Tokens/BOT_TOKEN` must equal BACKEND_TOKEN */
-export async function backendRequest<T>(method: string, path: string, body?: unknown): Promise<T> {
-	const res = await firstAnswer(`/bot${path}`, {
+async function send(base: string, method: string, path: string, body: unknown): Promise<Response> {
+	return fetch(`${base}/bot${path}`, {
 		method,
 		headers: {
 			Authorization: `Bearer ${env("BACKEND_TOKEN")}`,
 			...(body === undefined ? {} : { "Content-Type": "application/json" }),
 		},
 		body: body === undefined ? undefined : JSON.stringify(body),
+		signal: AbortSignal.timeout(Config.backend.timeoutMs),
 	});
+}
+
+/**
+ * The bot API of the main database, whose answer counts: the game reads bans and grants there. A write is then copied to
+ * the backups, which the game reads while the main one is down. Each `Access Tokens/BOT_TOKEN` must equal BACKEND_TOKEN
+ */
+export async function backendRequest<T>(method: string, path: string, body?: unknown): Promise<T> {
+	const [main, ...backups] = Config.backend.urls;
+	const res = await send(main, method, path, body).catch((err: unknown) => {
+		throw new UserError(`Could not reach the database: ${err instanceof Error ? err.message : String(err)}`);
+	});
+
+	if (res.ok && method !== "GET") {
+		for (const base of backups) {
+			const copy = await send(base, method, path, body).catch((err: unknown) => String(err));
+			// a removal from a row the backup does not have is as good as done
+			if (typeof copy === "string" || !(copy.ok || copy.status === 404)) {
+				console.error(
+					`[backend] ${method} ${base}${path} not copied: ${typeof copy === "string" ? copy : copy.status}`,
+				);
+			}
+		}
+	}
 
 	if (res.status === 401)
 		throw new UserError("The database rejected the bot's token — BACKEND_TOKEN must equal its BOT_TOKEN.");
